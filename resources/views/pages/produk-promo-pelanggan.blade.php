@@ -1,6 +1,9 @@
 @extends('layouts.simpul')
 
 @section('content')
+@php
+    $currentRole = $roleKey ?? session('role_key');
+@endphp
 <section id="page-master">
     <div>
         <h1 class="page-h1">Produk, Promo &amp; Pelanggan</h1>
@@ -10,7 +13,7 @@
     <div class="tab-bar">
         <a href="{{ url('/master?tab=produk') }}" class="tab-btn {{ $tab === 'produk' ? 'active' : '' }}" style="text-decoration:none;">Katalog Produk</a>
         <a href="{{ url('/master?tab=promo') }}" class="tab-btn {{ $tab === 'promo' ? 'active' : '' }}" style="text-decoration:none;">Promo Aktif</a>
-        @if(($roleKey ?? session('role_key')) !== 'gudang_cabang')
+        @if($currentRole !== 'gudang_cabang')
             <a href="{{ url('/master?tab=pelanggan') }}" class="tab-btn {{ $tab === 'pelanggan' ? 'active' : '' }}" style="text-decoration:none;">Data Pelanggan</a>
             <a href="{{ url('/master?tab=cabang') }}" class="tab-btn {{ $tab === 'cabang' ? 'active' : '' }}" style="text-decoration:none;">Data Cabang</a>
         @endif
@@ -36,7 +39,7 @@
         <div class="card-header">
             <div>
                 <div class="card-title">Katalog Produk</div>
-                <div class="card-sub">Kode produk, harga jual, dan satuan dari kantor pusat.</div>
+                <div class="card-sub">Kode produk, harga jual, dan masa garansi dari kantor pusat.</div>
             </div>
             <span style="font-size:12px; color:#71717A; font-weight:500;">{{ $produk->count() }} produk</span>
         </div>
@@ -48,6 +51,7 @@
                         <th>Nama Produk</th>
                         <th>Kategori</th>
                         <th class="num-col">Harga Jual</th>
+                        <th>Masa Garansi</th>
                         <th>Satuan</th>
                     </tr>
                 </thead>
@@ -58,6 +62,7 @@
                         <td>{{ $p->nama_produk }}</td>
                         <td><span class="badge badge-gray">{{ $p->kategori }}</span></td>
                         <td class="num-col"><strong>Rp {{ number_format($p->harga, 0, ',', '.') }}</strong></td>
+                        <td>{{ $p->masa_garansi ?? '-' }}</td>
                         <td>{{ $p->satuan }}</td>
                     </tr>
                     @endforeach
@@ -95,6 +100,7 @@
                         <th>Kode Promo</th>
                         <th>Deskripsi</th>
                         <th>Potongan</th>
+                        <th>Periode Berlaku</th>
                         <th>Status</th>
                     </tr>
                 </thead>
@@ -104,10 +110,11 @@
                         <td><strong>{{ $pr->kode_promo }}</strong></td>
                         <td>{{ $pr->nama_promo }}</td>
                         <td><strong>{{ $pr->jenis_potongan === 'persen' ? $pr->nilai . '%' : 'Rp ' . number_format($pr->nilai, 0, ',', '.') }}</strong></td>
+                        <td>{{ \Carbon\Carbon::parse($pr->tgl_mulai)->format('d M Y') }} – {{ \Carbon\Carbon::parse($pr->tgl_selesai)->format('d M Y') }}</td>
                         <td><span class="badge badge-green">Aktif</span></td>
                     </tr>
                     @empty
-                    <tr><td colspan="4" style="text-align:center; color:#71717A;">Tidak ada promo aktif.</td></tr>
+                    <tr><td colspan="5" style="text-align:center; color:#71717A;">Tidak ada promo aktif pada periode ini.</td></tr>
                     @endforelse
                 </tbody>
             </table>
@@ -122,11 +129,14 @@
                 <input type="text" id="searchMasterInput" onkeyup="filterMasterTable()" class="input input-search" placeholder="Cari nama, alamat, atau no. HP...">
             </div>
         </div>
-        <button type="button" onclick="var b=document.getElementById('boxTambahPelanggan'); b.style.display=(b.style.display==='none'?'block':'none');" class="btn btn-primary">
-            + Tambah Pelanggan
-        </button>
+        @if($currentRole === 'admin_cabang')
+            <button type="button" onclick="var b=document.getElementById('boxTambahPelanggan'); b.style.display=(b.style.display==='none'?'block':'none');" class="btn btn-primary">
+                + Tambah Pelanggan
+            </button>
+        @endif
     </div>
 
+    @if($currentRole === 'admin_cabang')
     <div id="boxTambahPelanggan" class="card" style="display:none; padding:20px 22px; margin-bottom:16px;">
         <div class="card-title" style="margin-bottom:4px;">Tambah Pelanggan Baru</div>
         <div class="card-sub" style="margin-bottom:14px;">Pelanggan showroom yang dikelola cabang dan dipakai oleh semua faktur penjualan.</div>
@@ -147,6 +157,7 @@
             <button type="submit" class="btn btn-primary">Simpan</button>
         </form>
     </div>
+    @endif
 
     <div class="card">
         <div class="card-header">
@@ -179,6 +190,10 @@
                     @endforelse
                 </tbody>
             </table>
+        </div>
+        <div class="card-footer">
+            <span>Menampilkan {{ $pelanggan->count() }} data pelanggan</span>
+            <span>{{ $currentRole === 'admin_cabang' ? 'Dapat ditambah oleh Admin Cabang' : 'Mode lihat (Read-only)' }}</span>
         </div>
     </div>
 

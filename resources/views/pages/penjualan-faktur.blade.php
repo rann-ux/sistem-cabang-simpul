@@ -1,6 +1,10 @@
 @extends('layouts.simpul')
 
 @section('content')
+@php
+    $currentRole = $roleKey ?? session('role_key');
+    $isSales = $currentRole === 'sales_cabang';
+@endphp
 <section id="page-penjualan">
     <div>
         <h1 class="page-h1">Penjualan &amp; Faktur</h1>
@@ -8,11 +12,13 @@
     </div>
 
     <div class="tab-bar">
-        <a href="{{ url('/penjualan?tab=buat') }}" class="tab-btn {{ $tab === 'buat' ? 'active' : '' }}" style="text-decoration:none;">Buat Faktur</a>
-        <a href="{{ url('/penjualan?tab=daftar') }}" class="tab-btn {{ $tab === 'daftar' ? 'active' : '' }}" style="text-decoration:none;">Faktur &amp; Pembayaran</a>
+        @if($isSales)
+            <a href="{{ url('/penjualan?tab=buat') }}" class="tab-btn {{ $tab === 'buat' ? 'active' : '' }}" style="text-decoration:none;">Buat Faktur</a>
+        @endif
+        <a href="{{ url('/penjualan?tab=daftar') }}" class="tab-btn {{ ($tab === 'daftar' || !$isSales) ? 'active' : '' }}" style="text-decoration:none;">Faktur &amp; Pembayaran</a>
     </div>
 
-    @if($tab === 'buat')
+    @if($tab === 'buat' && $isSales)
     @php
         $stokData = $stok->map(fn($s) => [
             'id_produk' => $s->id_produk,
@@ -251,14 +257,16 @@
                 <option value="Belum dibayar">Belum dibayar</option>
             </select>
         </div>
-        <a href="{{ url('/penjualan?tab=buat') }}" class="btn btn-primary" style="text-decoration:none;">+ Faktur Baru</a>
+        @if($isSales)
+            <a href="{{ url('/penjualan?tab=buat') }}" class="btn btn-primary" style="text-decoration:none;">+ Faktur Baru</a>
+        @endif
     </div>
 
     <div class="card">
         <div class="card-header">
             <div>
                 <div class="card-title">Daftar Faktur &amp; Pembayaran</div>
-                <div class="card-sub">Catat pembayaran untuk menambah Kas Masuk otomatis.</div>
+                <div class="card-sub">{{ $isSales ? 'Catat pembayaran untuk menambah Kas Masuk otomatis.' : 'Mode lihat faktur dan status pembayaran cabang (Read-only).' }}</div>
             </div>
             <span style="font-size:12px; color:#71717A; font-weight:500;">{{ $faktur->count() }} faktur</span>
         </div>
@@ -308,20 +316,23 @@
                             @endif
                         </td>
                         <td>
-                            @if($sisa > 0)
-                            <form action="{{ url('/penjualan/pembayaran') }}" method="POST" style="display:flex; gap:6px; align-items:center;">
-                                @csrf
-                                <input type="hidden" name="id_faktur" value="{{ $f->id_faktur }}">
-                                <select name="metode" class="select" style="height:30px; font-size:11.5px;">
-                                    <option value="tunai">Tunai</option>
-                                    <option value="transfer">Transfer</option>
-                                    <option value="debit">Debit</option>
-                                </select>
-                                <input type="number" name="jumlah" class="input" style="height:30px; width:110px; font-size:11.5px;" value="{{ (int)$sisa }}" min="1" max="{{ (int)$sisa }}" required>
-                                <button type="submit" class="btn btn-success btn-sm">Bayar</button>
-                            </form>
-                            @else
+                            @if($sisa <= 0)
                                 <span style="color:#15976A; font-weight:600; font-size:12px;">&#10003; Lunas</span>
+                            @elseif($isSales)
+                                <form action="{{ url('/penjualan/pembayaran') }}" method="POST" style="display:flex; gap:6px; align-items:center;">
+                                    @csrf
+                                    <input type="hidden" name="id_faktur" value="{{ $f->id_faktur }}">
+                                    <select name="metode" class="select" style="height:30px; font-size:11.5px;">
+                                        <option value="tunai">Tunai</option>
+                                        <option value="transfer">Transfer</option>
+                                        <option value="debit">Debit</option>
+                                        <option value="cicilan">Cicilan</option>
+                                    </select>
+                                    <input type="number" name="jumlah" class="input" style="height:30px; width:110px; font-size:11.5px;" value="{{ (int)$sisa }}" min="1" max="{{ (int)$sisa }}" required>
+                                    <button type="submit" class="btn btn-success btn-sm">Bayar</button>
+                                </form>
+                            @else
+                                <span style="color:#71717A; font-size:12px;">Sisa Rp {{ number_format($sisa, 0, ',', '.') }}</span>
                             @endif
                         </td>
                     </tr>

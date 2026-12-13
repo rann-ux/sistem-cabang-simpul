@@ -14,6 +14,22 @@ use RuntimeException;
 
 class MutasiStokController extends Controller
 {
+    public function index(Request $request)
+    {
+        $query = MutasiStok::with(['stok.produk', 'stok.cabang', 'karyawan'])
+            ->orderByDesc('id_mutasi');
+
+        $idCabang = $request->attributes->get('id_cabang') ?? $request->query('id_cabang');
+        if ($idCabang !== null) {
+            $query->whereHas('stok', fn ($q) => $q->where('id_cabang', (int) $idCabang));
+        }
+
+        return response()->json([
+            'message' => 'Riwayat mutasi stok berhasil diambil.',
+            'data' => $query->get(),
+        ], 200);
+    }
+    
     public function store(Request $request)
     {
         $validated = $request->validate([

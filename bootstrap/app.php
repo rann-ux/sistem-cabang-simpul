@@ -17,6 +17,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'keycloak' => \App\Http\Middleware\KeycloakAuth::class,
             'role' => \App\Http\Middleware\CheckRole::class,
+            'simpul.role' => \App\Http\Middleware\CheckSimpulRole::class,
+            'm7.service' => \App\Http\Middleware\VerifyM7ServiceToken::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

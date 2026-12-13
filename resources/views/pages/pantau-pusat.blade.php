@@ -10,16 +10,19 @@
         </div>
         <div style="display:inline-flex; align-items:center; gap:8px; background:#ECFDF5; border:1px solid #A7F3D0; color:#047857; padding:7px 14px; border-radius:9px; font-size:12px; font-weight:600;">
             <span style="width:7px; height:7px; border-radius:99px; background:#10B981;"></span>
-            <span>Simulasi sistem eksternal</span>
+            <span>Simulasi sistem eksternal (M7 &bull; Service Token)</span>
         </div>
     </div>
 
-    {{-- Kartu Atas: Verifikasi Transaksi & Pembayaran Cabang --}}
+    {{-- Notifikasi Hasil API A9 --}}
+    <div id="alertA9Box" style="display:none; margin-bottom:16px; padding:12px 16px; border-radius:9px; font-size:12.5px; font-weight:500;"></div>
+
+    {{-- Kartu Atas: Verifikasi Transaksi & Pembayaran Cabang (US-08 A9) --}}
     <div class="card">
         <div class="card-header">
             <div>
-                <div class="card-title">Verifikasi Transaksi &amp; Pembayaran Cabang</div>
-                <div class="card-sub">Pembayaran yang diterima dari cabang. Tandai dicek untuk memperbarui status di cabang.</div>
+                <div class="card-title">Verifikasi Transaksi &amp; Pembayaran Cabang (Endpoint A9)</div>
+                <div class="card-sub">Pembayaran yang diterima dari cabang. Tandai dicek untuk memperbarui status &amp; tanggal cek di cabang via API M7.</div>
             </div>
             <span style="font-size:12px; color:#71717A; font-weight:500;">{{ $pembayaran->count() }} pembayaran</span>
         </div>
@@ -31,35 +34,49 @@
                         <th>Cabang</th>
                         <th>Jumlah Bayar</th>
                         <th>Status Cek</th>
+                        <th>Tgl Cek Pusat</th>
                         <th>Aksi</th>
                     </tr>
                 </thead>
                 <tbody>
                     @forelse($pembayaran as $pb)
-                    <tr>
+                    <tr id="row-bayar-{{ $pb->id_bayar }}">
                         <td><strong style="color:#2563EB;">{{ $pb->faktur->no_faktur ?? '-' }}</strong></td>
                         <td><strong>{{ $pb->faktur->cabang->nama_cabang ?? '-' }}</strong></td>
                         <td><strong>Rp {{ number_format($pb->jumlah, 0, ',', '.') }}</strong></td>
-                        <td>
+                        <td class="col-status-cek">
                             @if($pb->status_cek_pusat)
                                 <span class="badge badge-green">Sudah dicek</span>
                             @else
                                 <span class="badge badge-amber">Belum dicek</span>
                             @endif
                         </td>
-                        <td>
+                        <td class="col-tgl-cek" style="font-size:12px; color:#52525B;">
+                            {{ $pb->tgl_cek_pusat ? \Carbon\Carbon::parse($pb->tgl_cek_pusat)->format('d M Y H:i') : '—' }}
+                        </td>
+                        <td class="col-aksi-cek">
                             @if($pb->status_cek_pusat)
-                                <span style="color:#A1A1AA;">&mdash;</span>
+                                <span style="color:#15976A; font-weight:600; font-size:12px;">&#10003; Terverifikasi</span>
                             @else
-                                <form action="{{ url('/pusat/cek-pembayaran/' . $pb->id_bayar) }}" method="POST" style="margin:0;">
-                                    @csrf
-                                    <button type="submit" class="btn btn-outline btn-sm">Tandai Dicek</button>
-                                </form>
+                                <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+                                    {{-- Jalur API Resmi A9 dengan Token Layanan M7 --}}
+                                    <button type="button"
+                                            onclick="verifikasiCekPusatA9({{ $pb->id_bayar }}, this)"
+                                            class="btn btn-primary btn-sm"
+                                            style="background:#2563EB; border-color:#2563EB;">
+                                        Cek Pusat (API A9)
+                                    </button>
+                                    {{-- Fallback Form Web --}}
+                                    <form action="{{ url('/pusat/cek-pembayaran/' . $pb->id_bayar) }}" method="POST" style="margin:0;">
+                                        @csrf
+                                        <button type="submit" class="btn btn-outline btn-sm">Tandai Dicek</button>
+                                    </form>
+                                </div>
                             @endif
                         </td>
                     </tr>
                     @empty
-                    <tr><td colspan="5" style="text-align:center; color:#71717A;">Belum ada pembayaran masuk dari cabang.</td></tr>
+                    <tr><td colspan="6" style="text-align:center; color:#71717A;">Belum ada pembayaran masuk dari cabang.</td></tr>
                     @endforelse
                 </tbody>
             </table>
@@ -73,7 +90,7 @@
             <div class="card-header">
                 <div>
                     <div class="card-title">Laporan Harian Cabang</div>
-                    <div class="card-sub">Empat laporan diterima lewat.</div>
+                    <div class="card-sub">Empat laporan diterima lewat jalur M7.</div>
                 </div>
             </div>
             <div class="table-wrap">
@@ -160,5 +177,54 @@
             </div>
         </div>
     </div>
+
+    <script>
+    async function verifikasiCekPusatA9(idBayar, btnEl) {
+        const alertBox = document.getElementById('alertA9Box');
+        btnEl.disabled = true;
+        btnEl.textContent = 'Memproses A9...';
+
+        try {
+            const response = await fetch(`{{ url('/api/pembayaran') }}/${idBayar}/cek-pusat`, {
+                method: 'PATCH',
+                headers: {
+                    'Accept': 'application/json',
+                    'Content-Type': 'application/json',
+                    'X-Service-Token': @json(config('services.simpul_m7.token'))
+                }
+            });
+
+            const data = await response.json();
+
+            if (!response.ok) {
+                throw new Error(data.message || `Gagal memanggil A9 (HTTP ${response.status})`);
+            }
+
+            const row = document.getElementById(`row-bayar-${idBayar}`);
+            if (row) {
+                row.querySelector('.col-status-cek').innerHTML = '<span class="badge badge-green">Sudah dicek</span>';
+                const tgl = data.tgl_cek_pusat ? new Date(data.tgl_cek_pusat).toLocaleString('id-ID', {
+                    day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'
+                }) : 'Baru saja';
+                row.querySelector('.col-tgl-cek').textContent = tgl;
+                row.querySelector('.col-aksi-cek').innerHTML = '<span style="color:#15976A; font-weight:600; font-size:12px;">&#10003; Terverifikasi (A9)</span>';
+            }
+
+            alertBox.style.display = 'block';
+            alertBox.style.background = '#ECFDF5';
+            alertBox.style.border = '1px solid #A7F3D0';
+            alertBox.style.color = '#047857';
+            alertBox.textContent = `HTTP 200 (A9 M7): Pembayaran #${idBayar} berhasil diverifikasi pusat (status_cek_pusat = true).`;
+        } catch (err) {
+            btnEl.disabled = false;
+            btnEl.textContent = 'Cek Pusat (API A9)';
+            alertBox.style.display = 'block';
+            alertBox.style.background = '#FEF2F2';
+            alertBox.style.border = '1px solid #FECACA';
+            alertBox.style.color = '#B91C1C';
+            alertBox.textContent = err.message;
+        }
+    }
+    </script>
 </section>
 @endsection

@@ -16,16 +16,17 @@ class KasController extends Controller
     public function index(Request $request)
     {
         $validated = $request->validate([
-            'id_cabang' => 'sometimes|required|integer|exists:cabang,id_cabang',
-            'tanggal' => 'sometimes|required|date',
-            'jenis' => 'sometimes|required|in:masuk,keluar,setoran',
+            'id_cabang' => 'sometimes|integer|exists:cabang,id_cabang',
+            'tanggal' => 'sometimes|date',
+            'jenis' => 'sometimes|in:masuk,keluar,setoran',
         ]);
 
         $query = KasTransaksi::with(['cabang', 'karyawan', 'faktur'])
             ->orderByDesc('tanggal');
 
-        if (isset($validated['id_cabang'])) {
-            $query->where('id_cabang', $validated['id_cabang']);
+        $idCabang = $validated['id_cabang'] ?? $request->attributes->get('id_cabang');
+        if ($idCabang !== null) {
+            $query->where('id_cabang', (int) $idCabang);
         }
 
         if (isset($validated['tanggal'])) {
@@ -39,10 +40,10 @@ class KasController extends Controller
         return response()->json([
             'message' => 'Daftar transaksi kas berhasil diambil.',
             'data' => $query->get(),
-        ]);
+        ], 200);
     }
 
-    public function show($id)
+    public function show(int $id)
     {
         $transaksi = KasTransaksi::with([
             'cabang',

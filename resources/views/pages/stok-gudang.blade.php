@@ -1,6 +1,9 @@
 @extends('layouts.simpul')
 
 @section('content')
+@php
+    $currentRole = $roleKey ?? session('role_key');
+@endphp
 <section id="page-stok">
     <div>
         <h1 class="page-h1">Stok &amp; Gudang</h1>
@@ -37,7 +40,7 @@
     <div class="tab-bar">
         <a href="{{ url('/stok?tab=saldo') }}" class="tab-btn {{ $tab === 'saldo' ? 'active' : '' }}" style="text-decoration:none;">Saldo Stok</a>
         <a href="{{ url('/stok?tab=antarcabang') }}" class="tab-btn {{ $tab === 'antarcabang' ? 'active' : '' }}" style="text-decoration:none;">Stok Cabang Lain</a>
-        @if(($roleKey ?? session('role_key')) !== 'sales_cabang')
+        @if($currentRole !== 'sales_cabang')
             <a href="{{ url('/stok?tab=kiriman') }}" class="tab-btn {{ $tab === 'kiriman' ? 'active' : '' }}" style="text-decoration:none;">Kiriman Pusat</a>
             <a href="{{ url('/stok?tab=mutasi') }}" class="tab-btn {{ $tab === 'mutasi' ? 'active' : '' }}" style="text-decoration:none;">Mutasi Stok</a>
         @endif
@@ -95,7 +98,15 @@
                             @endif
                         </td>
                         <td>
-                            <a href="{{ url('/stok?tab=antarcabang&id_produk=' . $s->id_produk) }}" class="btn btn-outline btn-sm" style="text-decoration:none;">Cek Cabang</a>
+                            @if($s->jumlah <= 0)
+                                <a href="{{ url('/stok?tab=antarcabang&id_produk=' . $s->id_produk) }}" class="btn btn-primary btn-sm" style="text-decoration:none;">
+                                    Cek Stok Cabang Lain (A8)
+                                </a>
+                            @else
+                                <a href="{{ url('/stok?tab=antarcabang&id_produk=' . $s->id_produk) }}" class="btn btn-outline btn-sm" style="text-decoration:none;">
+                                    Cek Cabang
+                                </a>
+                            @endif
                         </td>
                     </tr>
                     @endforeach
@@ -145,7 +156,7 @@
                         <td>
                             @if($k['sudah_diterima'])
                                 <span style="color:#A1A1AA;">&mdash;</span>
-                            @else
+                            @elseif($currentRole === 'gudang_cabang')
                                 <form action="{{ url('/stok/terima') }}" method="POST" style="display:inline;">
                                     @csrf
                                     <input type="hidden" name="no_dokumen_pusat" value="{{ $k['no_dokumen_pusat'] }}">
@@ -153,6 +164,8 @@
                                     <input type="hidden" name="jumlah" value="{{ $k['jumlah'] }}">
                                     <button type="submit" class="btn btn-primary btn-sm">Konfirmasi Terima</button>
                                 </form>
+                            @else
+                                <span style="color:#71717A; font-size:12px;">Khusus Petugas Gudang</span>
                             @endif
                         </td>
                     </tr>
@@ -179,7 +192,7 @@
     <div class="card">
         <div class="card-header">
             <div>
-                <div class="card-title">Stok Produk di Cabang Lain</div>
+                <div class="card-title">Stok Produk di Cabang Lain (Integrasi Pusat A8 via M7)</div>
                 <div class="card-sub">Ketersediaan produk {{ $selectedProduk->nama_produk ?? '' }} di setiap cabang.</div>
             </div>
             <span class="badge badge-gray">{{ $selectedProduk->nama_produk ?? '-' }}</span>
