@@ -30,7 +30,7 @@ class PembayaranController extends Controller
     public function store(Request $request, int $id)
     {
         $validated = $request->validate([
-            'metode' => 'required|in:tunai,debit,transfer,cicilan',
+            'metode' => 'required|in:tunai,debit,transfer',
             'jumlah' => 'required|numeric|gt:0',
             'tanggal' => 'sometimes|date',
         ]);
@@ -180,15 +180,21 @@ class PembayaranController extends Controller
         ]);
     }
 
-    // A9: Dipanggil Sistem Pusat via M7 untuk menandai pembayaran sudah dicek pusat
+    // A9: Dipanggil Sistem Pusat untuk menandai pembayaran sudah dicek pusat
     public function cekPusat(int $id): JsonResponse
     {
-        $pembayaran = Pembayaran::find($id);
+        $pembayaran = Pembayaran::findOrFail($id);
 
-        if (!$pembayaran) {
+        if (!$pembayaran->status_verifikasi_sales) {
             return response()->json([
-                'message' => 'Data pembayaran tidak ditemukan.',
-            ], 404);
+                'message' => 'Pembayaran belum diverifikasi oleh sales.',
+            ], 422);
+        }
+
+        if ($pembayaran->status_cek_pusat) {
+            return response()->json([
+                'message' => 'Pembayaran sudah pernah dicek oleh pusat.',
+            ], 422);
         }
 
         $pembayaran->update([
@@ -201,6 +207,7 @@ class PembayaranController extends Controller
             'id_bayar' => $pembayaran->id_bayar,
             'status_cek_pusat' => (bool) $pembayaran->status_cek_pusat,
             'tgl_cek_pusat' => $pembayaran->tgl_cek_pusat,
+            'data' => $pembayaran->fresh('faktur'),
         ], 200);
     }
 }

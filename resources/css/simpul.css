@@ -31,8 +31,11 @@ button { cursor: pointer; background: none; border: none; }
 .font-heading { font-family: 'Manrope', 'DM Sans', sans-serif; }
 .font-inter { font-family: 'Inter', 'DM Sans', sans-serif; }
 .hidden { display: none !important; }
+.text-center { text-align: center !important; }
+.text-left { text-align: left !important; }
+.text-right { text-align: right !important; font-variant-numeric: tabular-nums; }
 
-/* Login Page (FigCraft Page 412 #413 & P13 Gambar Login) */
+/* Login Page */
 .login-shell {
     display: grid;
     grid-template-columns: 52.8% 47.2%;
@@ -128,7 +131,7 @@ button { cursor: pointer; background: none; border: none; }
 }
 .login-box { width: 100%; max-width: 420px; }
 
-/* App Shell — SIMPUL Crimson & Gold Sidebar (FigCraft Page 412 #685 & P13) */
+/* App Shell — SIMPUL Crimson & Gold Sidebar */
 .app-shell {
     display: flex;
     min-height: 100vh;
@@ -143,15 +146,18 @@ button { cursor: pointer; background: none; border: none; }
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    padding: 16px 14px 14px;
+    padding: 14px 14px 12px;
     position: fixed;
     top: 0;
     left: 0;
     bottom: 0;
     height: 100vh;
-    overflow: hidden;
+    overflow-y: auto;
     z-index: 30;
 }
+.sidebar::-webkit-scrollbar { width: 4px; }
+.sidebar::-webkit-scrollbar-thumb { background: rgba(255, 248, 240, 0.22); border-radius: 99px; }
+
 .sidebar-motif-top {
     position: absolute;
     top: 0;
@@ -174,15 +180,31 @@ button { cursor: pointer; background: none; border: none; }
     position: relative;
     z-index: 2;
 }
+.sidebar > .sidebar-inner:first-of-type {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding-bottom: 6px;
+}
+.sidebar > .sidebar-inner:first-of-type::-webkit-scrollbar { width: 3px; }
+.sidebar > .sidebar-inner:first-of-type::-webkit-scrollbar-thumb { background: rgba(255, 248, 240, 0.2); border-radius: 99px; }
+
+.sidebar > .sidebar-inner:last-of-type {
+    flex-shrink: 0;
+    margin-top: auto;
+    padding-top: 4px;
+    padding-bottom: 0;
+}
+
 .sidebar-brand {
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 4px 4px 16px;
+    padding: 4px 4px 12px;
 }
 .sidebar-brand img {
-    width: 128px;
-    height: 44px;
+    width: 124px;
+    height: 40px;
     object-fit: contain;
     display: block;
 }
@@ -204,15 +226,16 @@ button { cursor: pointer; background: none; border: none; }
 .env-pill {
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    justify-content: center;
     gap: 8px;
     background: #8E1A20;
     border: 1px solid rgba(255, 248, 240, 0.25);
     border-radius: 9999px;
-    padding: 8px 13px;
-    margin-bottom: 18px;
+    padding: 7px 14px;
+    margin-bottom: 14px;
     font-size: 11.5px;
     color: #FFF8F0;
+    text-align: center;
 }
 .env-dot {
     width: 8px;
@@ -228,7 +251,7 @@ button { cursor: pointer; background: none; border: none; }
     letter-spacing: 0.06em;
     color: #F0DCDC;
     text-transform: uppercase;
-    padding: 6px 10px 8px;
+    padding: 4px 10px 6px;
     display: flex;
     align-items: center;
     gap: 8px;
@@ -241,8 +264,8 @@ button { cursor: pointer; background: none; border: none; }
 .nav-list {
     display: flex;
     flex-direction: column;
-    gap: 4px;
-    margin-bottom: 14px;
+    gap: 3px;
+    margin-bottom: 10px;
 }
 .nav-item {
     position: relative;
@@ -250,7 +273,7 @@ button { cursor: pointer; background: none; border: none; }
     display: flex;
     align-items: center;
     gap: 11px;
-    padding: 9px 12px;
+    padding: 8px 12px;
     border-radius: 11px;
     color: #FFF8F0;
     font-size: 12.5px;
@@ -286,27 +309,28 @@ button { cursor: pointer; background: none; border: none; }
     background: linear-gradient(160deg, #9D2C31 0%, #861C22 100%);
     border: 1px solid rgba(255, 248, 240, 0.22);
     border-radius: 12px;
-    padding: 13px;
-    margin-bottom: 12px;
+    padding: 10px 12px;
+    margin-bottom: 8px;
 }
 .help-badge {
-    width: 24px;
-    height: 24px;
+    width: 22px;
+    height: 22px;
     border-radius: 7px;
     background: #B84A26;
     color: #FFF8F0;
     font-weight: 700;
-    font-size: 12px;
+    font-size: 11.5px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    margin-bottom: 8px;
+    margin-bottom: 5px;
     position: relative;
     z-index: 1;
 }
 .sidebar-user {
     border-top: 1px solid rgba(255, 248, 240, 0.16);
-    padding-top: 12px;
+    padding-top: 9px;
+    padding-bottom: 2px;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -389,9 +413,9 @@ button { cursor: pointer; background: none; border: none; }
 }
 .tab-btn:hover { color: #18181B; }
 .tab-btn.active {
-    color: #2563EB;
+    color: #B91C1C;
     font-weight: 600;
-    border-bottom-color: #2563EB;
+    border-bottom-color: #B91C1C;
 }
 
 .subpill-bar {
@@ -414,7 +438,7 @@ button { cursor: pointer; background: none; border: none; }
 }
 .subpill-btn.active {
     background: #FFFFFF;
-    color: #2563EB;
+    color: #B91C1C;
     font-weight: 600;
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.07);
 }
@@ -425,7 +449,10 @@ button { cursor: pointer; background: none; border: none; }
     border: 1px solid var(--simpul-border);
     border-radius: 11px;
     box-shadow: var(--simpul-shadow);
+    margin-bottom: 18px;
 }
+.card:last-child { margin-bottom: 0; }
+
 .kpi-grid-4 {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -473,6 +500,7 @@ button { cursor: pointer; background: none; border: none; }
     font-weight: 800;
     color: #18181B;
     letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
 }
 .kpi-foot { font-size: 11px; color: #71717A; }
 
@@ -519,8 +547,21 @@ button { cursor: pointer; background: none; border: none; }
     outline: none;
     transition: border-color 0.15s, box-shadow 0.15s;
 }
+/* Panah dropdown selalu tampil dan lega dari garis kanan */
+select, .select {
+    appearance: none !important;
+    -webkit-appearance: none !important;
+    -moz-appearance: none !important;
+    padding-right: 34px !important;
+    background-color: #FFFFFF !important;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%2352525B' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E") !important;
+    background-repeat: no-repeat !important;
+    background-position: right 11px center !important;
+    background-size: 14px 14px !important;
+    cursor: pointer;
+}
 .input-search { width: 100%; padding-left: 36px; }
-.input:focus, .select:focus {
+.input:focus, .select:focus, select:focus {
     border-color: #2563EB;
     box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.10);
 }
@@ -546,11 +587,11 @@ button { cursor: pointer; background: none; border: none; }
 }
 .btn-sm { height: 30px; padding: 0 12px; font-size: 11.5px; border-radius: 7px; }
 .btn-primary {
-    background: #2563EB;
+    background: #B91C1C;
+    border: 1px solid #B91C1C;
     color: #FFFFFF;
-    border: 1px solid #2563EB;
 }
-.btn-primary:hover { background: #1D4ED8; border-color: #1D4ED8; }
+.btn-primary:hover { background: #991B1B; border-color: #991B1B; }
 .btn-success {
     background: #16A34A;
     color: #FFFFFF;
@@ -575,7 +616,7 @@ button { cursor: pointer; background: none; border: none; }
 }
 .btn-ghost:hover { background: #F4F4F5; color: #18181B; }
 
-/* Tables */
+/* Tables — Semua Header Center, Nominal Rupiah Kanan */
 .card-header {
     padding: 18px 20px 14px;
     display: flex;
@@ -603,11 +644,13 @@ table.simpul-table thead th {
     background: #F4F4F5;
     color: #71717A;
     font-size: 11.5px;
-    font-weight: 500;
+    font-weight: 600;
     padding: 11px 18px;
     border-top: 1px solid var(--simpul-border-soft);
     border-bottom: 1px solid var(--simpul-border-soft);
     white-space: nowrap;
+    text-align: center !important;
+    vertical-align: middle;
 }
 table.simpul-table tbody td {
     padding: 13px 18px;
@@ -616,8 +659,17 @@ table.simpul-table tbody td {
     border-bottom: 1px solid var(--simpul-border-soft);
     vertical-align: middle;
 }
+table.simpul-table tbody td.num-col {
+    text-align: right !important;
+    font-variant-numeric: tabular-nums;
+}
+table.simpul-table tbody td.col-center {
+    text-align: center !important;
+    font-variant-numeric: tabular-nums;
+}
 table.simpul-table tbody tr:last-child td { border-bottom: none; }
 table.simpul-table tbody tr:hover td { background: #FAFAFB; }
+
 .card-footer {
     padding: 12px 20px;
     display: flex;
@@ -658,9 +710,7 @@ table.simpul-table tbody tr:hover td { background: #FAFAFB; }
     padding: 4px;
     z-index: 60;
 }
-.dropdown-menu-soft {
-    border-color: var(--simpul-border);
-}
+.dropdown-menu-soft { border-color: var(--simpul-border); }
 .dropdown-item {
     width: 100%;
     text-align: left;
@@ -700,7 +750,7 @@ table.simpul-table tbody tr:hover td { background: #FAFAFB; }
 .modal-card-sm { max-width: 340px; }
 .modal-card-lg { max-width: 660px; }
 
-/* Toast (FigCraft 7265) */
+/* Toast */
 .toast-container {
     position: fixed;
     top: 16px;
@@ -780,35 +830,4 @@ table.simpul-table tbody tr:hover td { background: #FAFAFB; }
     .topbar { padding: 0 16px; }
     .content-wrap { padding: 18px 16px 28px; }
     .kpi-grid-4 { grid-template-columns: 1fr; }
-}
-
-/* Penyempurnaan UI/UX SIMPUL */
-.kpi-val, .num-col {
-    font-variant-numeric: tabular-nums;
-}
-table.simpul-table th.num-col,
-table.simpul-table td.num-col {
-    text-align: right;
-}
-.tab-btn.active {
-    color: #B91C1C;
-    border-bottom-color: #B91C1C;
-}
-.subpill-btn.active {
-    color: #B91C1C;
-}
-.btn-primary {
-    background: #B91C1C;
-    border-color: #B91C1C;
-    color: #FFFFFF;
-}
-.btn-primary:hover {
-    background: #991B1B;
-    border-color: #991B1B;
-}
-.card {
-    margin-bottom: 18px;
-}
-.card:last-child {
-    margin-bottom: 0;
 }

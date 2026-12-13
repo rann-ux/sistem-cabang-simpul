@@ -13,7 +13,7 @@
                 <span class="kpi-label">Penjualan Hari Ini</span>
                 <span class="kpi-icon" style="background:#ECFDF5; color:#16A34A;">&#8599;</span>
             </div>
-            <div class="kpi-val">Rp {{ number_format($penjualanHariIni, 0, ',', '.') }}</div>
+            <div class="kpi-val">Rp{{ number_format($penjualanHariIni, 0, ',', '.') }}</div>
             <div class="kpi-foot"><span style="color:#15976A; font-weight:600;">Transaksi aktual</span> <span style="color:#A1A1AA;">hari ini</span></div>
         </div>
 
@@ -31,7 +31,7 @@
                 <span class="kpi-label">Kas Masuk</span>
                 <span class="kpi-icon" style="background:#ECFDF5; color:#15976A;">+</span>
             </div>
-            <div class="kpi-val">Rp {{ number_format($kasMasuk, 0, ',', '.') }}</div>
+            <div class="kpi-val">Rp{{ number_format($kasMasuk, 0, ',', '.') }}</div>
             <div class="kpi-foot">Hari ini</div>
         </div>
 
@@ -40,7 +40,7 @@
                 <span class="kpi-label">Kas Keluar &amp; Setoran</span>
                 <span class="kpi-icon" style="background:#FFF7ED; color:#D97706;">&minus;</span>
             </div>
-            <div class="kpi-val">Rp {{ number_format($kasKeluar, 0, ',', '.') }}</div>
+            <div class="kpi-val">Rp{{ number_format($kasKeluar, 0, ',', '.') }}</div>
             <div class="kpi-foot">Hari ini</div>
         </div>
     </div>
@@ -63,7 +63,7 @@
                 </div>
                 <div style="text-align:right;">
                     <div style="font-size:11px; color:#71717A;">Total penjualan</div>
-                    <strong style="color:#18181B; font-size:15px;">Rp {{ number_format($total7Hari, 0, ',', '.') }}</strong>
+                    <strong style="color:#18181B; font-size:15px;">Rp{{ number_format($total7Hari, 0, ',', '.') }}</strong>
                 </div>
             </div>
 
@@ -92,7 +92,7 @@
                                 $pct = $t['total'] > 0 ? max(8, min(100, round(($t['total'] / $scaleMax) * 100))) : 4;
                                 $isToday = $idx === count($tren7Hari) - 1;
                             @endphp
-                            <div style="position:relative; z-index:2; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; height:100%;" title="{{ $t['hari'] }}, {{ $t['tanggal'] }}: Rp {{ number_format($t['total'], 0, ',', '.') }}">
+                            <div style="position:relative; z-index:2; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; height:100%;" title="{{ $t['hari'] }}, {{ $t['tanggal'] }}: Rp{{ number_format($t['total'], 0, ',', '.') }}">
                                 <div style="width:100%; max-width:30px; height:{{ $pct }}%; border-radius:6px 6px 2px 2px; background:{{ $isToday ? '#B91C1C' : ($t['total'] > 0 ? '#2563EB' : '#E4E4E7') }}; transition:height 0.25s;"></div>
                             </div>
                         @endforeach
@@ -117,7 +117,9 @@
                     <div class="card-title">Aktivitas Terbaru</div>
                     <div class="card-sub">Aktivitas operasional cabang</div>
                 </div>
-                <a href="{{ url('/penjualan?tab=daftar') }}" style="font-size:11.5px; font-weight:600; color:#2563EB; text-decoration:none;">Lihat semua &rarr;</a>
+                @if(($roleKey ?? session('role_key')) !== 'gudang_cabang')
+                    <a href="{{ url('/penjualan?tab=daftar') }}" style="font-size:11.5px; font-weight:600; color:#2563EB; text-decoration:none;">Lihat semua &rarr;</a>
+                @endif
             </div>
             <div style="display:flex; flex-direction:column; gap:12px;">
                 @forelse($aktivitas as $akt)
@@ -136,7 +138,7 @@
                                 <div style="font-size:11px; color:#71717A; margin-top:2px;">{{ $akt['sub'] }}</div>
                             </div>
                         </div>
-                        <span class="badge badge-gray" style="flex-shrink:0;">{{ $akt['nilai'] }}</span>
+                        <span class="badge badge-gray" style="flex-shrink:0;">{{ str_replace('Rp ', 'Rp', $akt['nilai']) }}</span>
                     </div>
                 @empty
                     <div style="color:#71717A; font-size:12px; padding:16px 0; text-align:center;">Belum ada aktivitas tercatat hari ini.</div>
@@ -151,7 +153,9 @@
                 <div class="card-title">Transaksi Penjualan Terbaru</div>
                 <div class="card-sub">Daftar transaksi yang tercatat pada cabang ini</div>
             </div>
-            <a href="{{ url('/penjualan?tab=buat') }}" class="btn btn-primary btn-sm" style="text-decoration:none;">+ Buat Faktur</a>
+            @if(($roleKey ?? session('role_key')) === 'sales_cabang')
+                <a href="{{ url('/penjualan?tab=buat') }}" class="btn btn-primary btn-sm" style="text-decoration:none;">+ Buat Faktur</a>
+            @endif
         </div>
         <div class="table-wrap">
             <table class="simpul-table">
@@ -167,11 +171,11 @@
                 <tbody>
                     @forelse($faktur as $f)
                     <tr>
-                        <td><strong style="color:#2563EB;">{{ $f->no_faktur }}</strong></td>
+                        <td class="text-center"><strong style="color:#2563EB;">{{ $f->no_faktur }}</strong></td>
                         <td>{{ $f->pelanggan->nama ?? '-' }}</td>
-                        <td>{{ \Carbon\Carbon::parse($f->tanggal)->format('d M Y H:i') }}</td>
-                        <td class="num-col"><strong>Rp {{ number_format($f->total, 0, ',', '.') }}</strong></td>
-                        <td>
+                        <td class="text-center">{{ \Carbon\Carbon::parse($f->tanggal)->format('d M Y H:i') }}</td>
+                        <td class="num-col"><strong>Rp{{ number_format($f->total, 0, ',', '.') }}</strong></td>
+                        <td class="text-center">
                             @if($f->status === 'lunas')
                                 <span class="badge badge-green">Lunas</span>
                             @elseif($f->status === 'dibayar_sebagian')

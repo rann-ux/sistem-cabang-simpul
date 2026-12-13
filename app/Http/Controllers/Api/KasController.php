@@ -45,16 +45,13 @@ class KasController extends Controller
 
     public function show(int $id)
     {
-        $transaksi = KasTransaksi::with([
-            'cabang',
-            'karyawan',
-            'faktur',
-        ])->findOrFail($id);
+        $kas = \App\Models\KasTransaksi::with(['cabang', 'karyawan', 'faktur'])
+            ->findOrFail($id);
 
         return response()->json([
             'message' => 'Detail transaksi kas berhasil diambil.',
-            'data' => $transaksi,
-        ]);
+            'data' => $kas,
+        ], 200);
     }
 
     public function store(Request $request)

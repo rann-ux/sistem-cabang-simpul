@@ -113,12 +113,12 @@
                                         </select>
                                     </td>
                                     <td class="num-col item-stok" style="color:#71717A;">{{ $stok->first()->jumlah ?? 0 }}</td>
-                                    <td>
-                                        <input type="number" name="items[0][jumlah]" class="input item-qty" style="width:74px;" min="1" value="1" oninput="hitungRingkasan()" required>
+                                    <td class="text-center">
+                                        <input type="number" name="items[0][jumlah]" class="input item-qty" style="width:74px; text-align:center;" min="1" value="1" oninput="hitungRingkasan()" required>
                                     </td>
-                                    <td class="num-col item-harga">Rp {{ number_format($stok->first()->produk->harga ?? 0, 0, ',', '.') }}</td>
-                                    <td class="num-col item-sub" style="font-weight:700;">Rp {{ number_format($stok->first()->produk->harga ?? 0, 0, ',', '.') }}</td>
-                                    <td></td>
+                                    <td class="num-col item-harga">Rp{{ number_format($stok->first()->produk->harga ?? 0, 0, ',', '.') }}</td>
+                                    <td class="num-col item-sub" style="font-weight:700;">Rp{{ number_format($stok->first()->produk->harga ?? 0, 0, ',', '.') }}</td>
+                                    <td class="text-center"></td>
                                 </tr>
                             </tbody>
                         </table>
@@ -147,17 +147,17 @@
                     </div>
                     <div style="display:flex; justify-content:space-between;">
                         <span style="color:#71717A;">Subtotal</span>
-                        <strong id="ringkasSubtotal">Rp 0</strong>
+                        <strong id="ringkasSubtotal">Rp0</strong>
                     </div>
                     <div style="display:flex; justify-content:space-between;">
                         <span style="color:#71717A;">Diskon promo</span>
-                        <strong id="ringkasDiskon" style="color:#15976A;">Rp 0</strong>
+                        <strong id="ringkasDiskon" style="color:#15976A;">Rp0</strong>
                     </div>
                 </div>
 
                 <div style="display:flex; justify-content:space-between; align-items:baseline; margin-bottom:6px;">
                     <span style="font-weight:700; font-size:13.5px; color:#18181B;">Total Tagihan</span>
-                    <span id="ringkasTotal" class="font-heading" style="font-size:20px; font-weight:800; color:#18181B;">Rp 0</span>
+                    <span id="ringkasTotal" class="font-heading" style="font-size:20px; font-weight:800; color:#18181B;">Rp0</span>
                 </div>
                 <div style="display:flex; justify-content:space-between; align-items:center; font-size:11.5px; margin-bottom:16px;">
                     <span style="color:#71717A;">Status awal</span>
@@ -181,7 +181,7 @@
     let itemIdx = 1;
 
     function formatRp(n) {
-        return 'Rp ' + Math.round(n).toLocaleString('id-ID');
+        return 'Rp' + Math.round(n).toLocaleString('id-ID');
     }
 
     function tambahBarisItem() {
@@ -292,12 +292,12 @@
                         $cekPusat = $f->pembayaran->contains('status_cek_pusat', true);
                     @endphp
                     <tr>
-                        <td><strong style="color:#2563EB;">{{ $f->no_faktur }}</strong></td>
+                        <td class="text-center"><strong style="color:#2563EB;">{{ $f->no_faktur }}</strong></td>
                         <td><strong>{{ $f->pelanggan->nama ?? '-' }}</strong></td>
-                        <td>{{ \Carbon\Carbon::parse($f->tanggal)->format('d M Y') }}</td>
-                        <td class="num-col"><strong>Rp {{ number_format($f->total, 0, ',', '.') }}</strong></td>
-                        <td class="num-col">Rp {{ number_format($dibayar, 0, ',', '.') }}</td>
-                        <td>
+                        <td class="text-center">{{ \Carbon\Carbon::parse($f->tanggal)->format('d M Y') }}</td>
+                        <td class="num-col"><strong>Rp{{ number_format($f->total, 0, ',', '.') }}</strong></td>
+                        <td class="num-col">Rp{{ number_format($dibayar, 0, ',', '.') }}</td>
+                        <td class="text-center">
                             @if($f->status === 'lunas')
                                 <span class="badge badge-green">Lunas</span>
                             @elseif($f->status === 'dibayar_sebagian')
@@ -306,7 +306,7 @@
                                 <span class="badge badge-amber">Belum dibayar</span>
                             @endif
                         </td>
-                        <td>
+                        <td class="text-center">
                             @if($dibayar <= 0)
                                 <span style="color:#A1A1AA;">&mdash;</span>
                             @elseif($cekPusat)
@@ -315,24 +315,23 @@
                                 <span class="badge badge-amber">Belum dicek pusat</span>
                             @endif
                         </td>
-                        <td>
+                        <td class="text-center">
                             @if($sisa <= 0)
                                 <span style="color:#15976A; font-weight:600; font-size:12px;">&#10003; Lunas</span>
                             @elseif($isSales)
-                                <form action="{{ url('/penjualan/pembayaran') }}" method="POST" style="display:flex; gap:6px; align-items:center;">
+                                <form action="{{ url('/penjualan/pembayaran') }}" method="POST" style="display:flex; gap:6px; align-items:center; justify-content:center; margin:0;">
                                     @csrf
                                     <input type="hidden" name="id_faktur" value="{{ $f->id_faktur }}">
                                     <select name="metode" class="select" style="height:30px; font-size:11.5px;">
                                         <option value="tunai">Tunai</option>
                                         <option value="transfer">Transfer</option>
                                         <option value="debit">Debit</option>
-                                        <option value="cicilan">Cicilan</option>
                                     </select>
                                     <input type="number" name="jumlah" class="input" style="height:30px; width:110px; font-size:11.5px;" value="{{ (int)$sisa }}" min="1" max="{{ (int)$sisa }}" required>
                                     <button type="submit" class="btn btn-success btn-sm">Bayar</button>
                                 </form>
                             @else
-                                <span style="color:#71717A; font-size:12px;">Sisa Rp {{ number_format($sisa, 0, ',', '.') }}</span>
+                                <span style="color:#71717A; font-size:12px;">Sisa Rp{{ number_format($sisa, 0, ',', '.') }}</span>
                             @endif
                         </td>
                     </tr>

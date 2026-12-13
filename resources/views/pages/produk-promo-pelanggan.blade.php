@@ -58,12 +58,12 @@
                 <tbody>
                     @foreach($produk as $p)
                     <tr>
-                        <td><strong>{{ $p->kode_produk }}</strong></td>
+                        <td class="text-center"><strong>{{ $p->kode_produk }}</strong></td>
                         <td>{{ $p->nama_produk }}</td>
-                        <td><span class="badge badge-gray">{{ $p->kategori }}</span></td>
-                        <td class="num-col"><strong>Rp {{ number_format($p->harga, 0, ',', '.') }}</strong></td>
-                        <td>{{ $p->masa_garansi ?? '-' }}</td>
-                        <td>{{ $p->satuan }}</td>
+                        <td class="text-center"><span class="badge badge-gray">{{ $p->kategori }}</span></td>
+                        <td class="num-col"><strong>Rp{{ number_format($p->harga, 0, ',', '.') }}</strong></td>
+                        <td class="text-center">{{ $p->masa_garansi ?? '-' }}</td>
+                        <td class="text-center">{{ $p->satuan }}</td>
                     </tr>
                     @endforeach
                 </tbody>
@@ -107,11 +107,11 @@
                 <tbody>
                     @forelse($promo as $pr)
                     <tr>
-                        <td><strong>{{ $pr->kode_promo }}</strong></td>
+                        <td class="text-center"><strong>{{ $pr->kode_promo }}</strong></td>
                         <td>{{ $pr->nama_promo }}</td>
-                        <td><strong>{{ $pr->jenis_potongan === 'persen' ? $pr->nilai . '%' : 'Rp ' . number_format($pr->nilai, 0, ',', '.') }}</strong></td>
-                        <td>{{ \Carbon\Carbon::parse($pr->tgl_mulai)->format('d M Y') }} – {{ \Carbon\Carbon::parse($pr->tgl_selesai)->format('d M Y') }}</td>
-                        <td><span class="badge badge-green">Aktif</span></td>
+                        <td class="text-center"><strong>{{ $pr->jenis_potongan === 'persen' ? $pr->nilai . '%' : 'Rp' . number_format($pr->nilai, 0, ',', '.') }}</strong></td>
+                        <td class="text-center">{{ \Carbon\Carbon::parse($pr->tgl_mulai)->format('d M Y') }} – {{ \Carbon\Carbon::parse($pr->tgl_selesai)->format('d M Y') }}</td>
+                        <td class="text-center"><span class="badge badge-green">Aktif</span></td>
                     </tr>
                     @empty
                     <tr><td colspan="5" style="text-align:center; color:#71717A;">Tidak ada promo aktif pada periode ini.</td></tr>
@@ -180,10 +180,10 @@
                 <tbody>
                     @forelse($pelanggan as $pel)
                     <tr>
-                        <td>{{ $pel->id_pelanggan }}</td>
+                        <td class="text-center">{{ $pel->id_pelanggan }}</td>
                         <td><strong>{{ $pel->nama }}</strong></td>
                         <td>{{ $pel->alamat }}</td>
-                        <td>{{ $pel->no_hp }}</td>
+                        <td class="text-center">{{ $pel->no_hp }}</td>
                     </tr>
                     @empty
                     <tr><td colspan="4" style="text-align:center; color:#71717A;">Belum ada data pelanggan.</td></tr>
@@ -228,8 +228,8 @@
                 <tbody>
                     @foreach($cabang as $c)
                     <tr>
-                        <td>{{ $c->id_cabang }}</td>
-                        <td><strong>{{ $c->kode_cabang ?? 'CBG-' . $c->id_cabang }}</strong></td>
+                        <td class="text-center">{{ $c->id_cabang }}</td>
+                        <td class="text-center"><strong>{{ $c->kode_cabang ?? 'CBG-' . $c->id_cabang }}</strong></td>
                         <td><strong>{{ $c->nama_cabang }}</strong></td>
                         <td>{{ $c->alamat ?? '-' }}</td>
                     </tr>

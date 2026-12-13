@@ -2,7 +2,7 @@
     $curRole = $roleKey ?? session('role_key', 'admin_cabang');
     $isPusat = $curRole === 'admin_pusat' || request()->is('pusat*') || request()->is('pantau-pusat*');
 @endphp
-<aside class="sidebar" id="appSidebar">
+<aside class="sidebar" id="appSidebar" style="display:flex; flex-direction:column; justify-content:space-between; height:100vh; overflow-y:auto; padding:14px 14px 12px;">
     <svg class="sidebar-motif-top" viewBox="0 0 114 122" fill="none" xmlns="http://www.w3.org/2000/svg">
         <circle cx="96" cy="24" r="78" stroke="rgba(255,248,240,0.08)" stroke-width="1.5"/>
         <circle cx="96" cy="24" r="52" stroke="rgba(255,248,240,0.08)" stroke-width="1.5"/>
@@ -11,8 +11,8 @@
         <path d="M0 43C18 18 48 6 82 6V43H0Z" fill="rgba(255,213,89,0.12)"/>
     </svg>
 
-    <div class="sidebar-inner">
-        <div class="sidebar-brand">
+    <div class="sidebar-inner" style="flex:1 1 auto; min-height:0; overflow-y:auto; padding-bottom:6px;">
+        <div class="sidebar-brand" style="padding: 4px 4px 12px;">
             @if(file_exists(public_path('images/simpul-logo.png')))
                 <img src="{{ asset('images/simpul-logo.png') }}" alt="SIMPUL">
             @else
@@ -24,7 +24,7 @@
         </div>
 
         @if($isPusat)
-            <div class="env-pill" style="justify-content:flex-start; margin-bottom:22px;">
+            <div class="env-pill" style="justify-content:center; margin-bottom:16px;">
                 <span class="env-dot"></span>
                 <span style="font-weight:600;">Kantor Pusat SIMPUL</span>
             </div>
@@ -40,7 +40,7 @@
                 </a>
             </nav>
         @else
-            <div class="env-pill" style="justify-content:flex-start; margin-bottom:18px;">
+            <div class="env-pill" style="justify-content:center; margin-bottom:14px;">
                 <span class="env-dot"></span>
                 <span style="font-weight:600;">Lingkungan Cabang</span>
             </div>
@@ -74,7 +74,7 @@
             </nav>
 
             @if(in_array($curRole, ['admin_cabang', 'manajer_cabang'], true))
-            <div class="nav-section-label">
+            <div class="nav-section-label" style="margin-top:6px;">
                 <span>KEUANGAN &amp; INTEGRASI</span>
                 <span class="nav-section-line"></span>
             </div>
@@ -95,19 +95,19 @@
         @endif
     </div>
 
-        <div class="sidebar-inner">
-        <div class="help-card">
-            <div class="help-badge">?</div>
-            <div style="font-size:12.5px; font-weight:700; color:#FFF8F0; margin-bottom:4px;">Butuh bantuan?</div>
-            <div style="font-size:11px; color:#F0DCDC; line-height:1.45; margin-bottom:10px;">
+    <div class="sidebar-inner" style="flex-shrink:0; margin-top:auto; padding-top:4px; padding-bottom:0;">
+        <div class="help-card" style="padding:10px 12px; margin-bottom:8px;">
+            <div class="help-badge" style="margin-bottom:5px;">?</div>
+            <div style="font-size:12px; font-weight:700; color:#FFF8F0; margin-bottom:3px;">Butuh bantuan?</div>
+            <div style="font-size:10.5px; color:#F0DCDC; line-height:1.4; margin-bottom:8px;">
                 Hubungi administrator sistem jika mengalami kendala.
             </div>
-            <button type="button" onclick="openHelpModal()" style="width:100%; padding:7px 10px; border-radius:8px; background:rgba(255,248,240,0.14); border:1px solid rgba(255,248,240,0.22); color:#FFF8F0; font-size:11.5px; font-weight:600; text-align:center;">
+            <button type="button" onclick="openHelpModal()" style="width:100%; padding:6px 10px; border-radius:8px; background:rgba(255,248,240,0.14); border:1px solid rgba(255,248,240,0.22); color:#FFF8F0; font-size:11px; font-weight:600; text-align:center;">
                 Pusat bantuan
             </button>
         </div>
 
-        <div class="sidebar-user">
+        <div class="sidebar-user" style="padding-top:9px; padding-bottom:2px;">
             <div style="display:flex; align-items:center; gap:9px; min-width:0;">
                 <div class="avatar-circle">{{ $userInitials ?? 'AC' }}</div>
                 <div style="min-width:0;">
@@ -119,12 +119,10 @@
                     </div>
                 </div>
             </div>
-            <form action="{{ url('/logout') }}" method="POST" style="margin:0;">
+            <form action="{{ url('/logout') }}" method="POST" style="margin:0; flex-shrink:0;">
                 @csrf
-                <button type="submit" title="Keluar" style="color:#FFF8F0; opacity:0.9; padding:4px 8px; font-size:11px; font-weight:600; background:rgba(255,255,255,0.12); border-radius:6px; cursor:pointer;">Keluar</button>
+                <button type="submit" title="Keluar" style="color:#FFF8F0; opacity:0.95; padding:5px 9px; font-size:11px; font-weight:600; background:rgba(255,255,255,0.14); border:1px solid rgba(255,255,255,0.2); border-radius:6px; cursor:pointer;">Keluar</button>
             </form>
         </div>
     </div>
 </aside>
-
-

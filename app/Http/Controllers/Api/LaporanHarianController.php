@@ -49,7 +49,6 @@ class LaporanHarianController extends Controller
         $laporan = LaporanHarian::with(['cabang', 'karyawan'])
             ->findOrFail($id);
 
-        // Batasi akses pengguna cabang ke laporan cabangnya sendiri.
         $roles = request()->attributes->get('keycloak_roles', []);
 
         $branchRoles = [
@@ -71,47 +70,47 @@ class LaporanHarianController extends Controller
                 ], 403);
             }
         }
-        
+
         $ringkasan = [];
 
-    if (in_array($laporan->jenis_laporan, ['kas_masuk', 'kas_keluar'])) {
-        $jenisKas = $laporan->jenis_laporan === 'kas_masuk'
-            ? 'masuk'
-            : 'keluar';
+        if (in_array($laporan->jenis_laporan, ['kas_masuk', 'kas_keluar'])) {
+            $jenisKas = $laporan->jenis_laporan === 'kas_masuk'
+                ? 'masuk'
+                : 'keluar';
 
-        $transaksi = KasTransaksi::where('id_cabang', $laporan->id_cabang)
-            ->whereDate('tanggal', $laporan->tanggal)
-            ->where('jenis', $jenisKas);
+            $transaksi = KasTransaksi::where('id_cabang', $laporan->id_cabang)
+                ->whereDate('tanggal', $laporan->tanggal)
+                ->where('jenis', $jenisKas);
 
-        $ringkasan = [
-            'jenis' => $jenisKas,
-            'jumlah_transaksi' => (clone $transaksi)->count(),
-            'total' => (clone $transaksi)->sum('jumlah'),
-            'transaksi' => $transaksi->orderBy('tanggal')->get(),
-        ];
-    } elseif ($laporan->jenis_laporan === 'penjualan') {
-        $faktur = Faktur::with(['pelanggan', 'karyawan'])
-            ->where('id_cabang', $laporan->id_cabang)
-            ->whereDate('tanggal', $laporan->tanggal);
+            $ringkasan = [
+                'jenis' => $jenisKas,
+                'jumlah_transaksi' => (clone $transaksi)->count(),
+                'total' => (clone $transaksi)->sum('jumlah'),
+                'transaksi' => $transaksi->orderBy('tanggal')->get(),
+            ];
+        } elseif ($laporan->jenis_laporan === 'penjualan') {
+            $faktur = Faktur::with(['pelanggan', 'karyawan'])
+                ->where('id_cabang', $laporan->id_cabang)
+                ->whereDate('tanggal', $laporan->tanggal);
 
-        $ringkasan = [
-            'jumlah_faktur' => (clone $faktur)->count(),
-            'total_penjualan' => (clone $faktur)->sum('total'),
-            'faktur' => $faktur->orderBy('tanggal')->get(),
-        ];
-    } elseif ($laporan->jenis_laporan === 'stok') {
-        $stok = Stok::with('produk')
-            ->where('id_cabang', $laporan->id_cabang);
+            $ringkasan = [
+                'jumlah_faktur' => (clone $faktur)->count(),
+                'total_penjualan' => (clone $faktur)->sum('total'),
+                'faktur' => $faktur->orderBy('tanggal')->get(),
+            ];
+        } elseif ($laporan->jenis_laporan === 'stok') {
+            $stok = Stok::with('produk')
+                ->where('id_cabang', $laporan->id_cabang);
 
-        $ringkasan = [
-            'jumlah_jenis_produk' => (clone $stok)->count(),
-            'total_unit_stok' => (clone $stok)->sum('jumlah'),
-            'jumlah_produk_mencapai_batas_minimum' => (clone $stok)
-                ->whereColumn('jumlah', '<=', 'batas_minimum')
-                ->count(),
-            'stok' => $stok->orderBy('jumlah')->get(),
-        ];
-    }
+            $ringkasan = [
+                'jumlah_jenis_produk' => (clone $stok)->count(),
+                'total_unit_stok' => (clone $stok)->sum('jumlah'),
+                'jumlah_produk_mencapai_batas_minimum' => (clone $stok)
+                    ->whereColumn('jumlah', '<=', 'batas_minimum')
+                    ->count(),
+                'stok' => $stok->orderBy('jumlah')->get(),
+            ];
+        }
 
         return response()->json([
             'message' => 'Detail laporan harian berhasil diambil.',
@@ -170,7 +169,7 @@ class LaporanHarianController extends Controller
         ], 201);
     }
 
-    public function kirim(int$id, IntegrasiPusatService $integrasi)
+    public function kirim(int $id, IntegrasiPusatService $integrasi)
     {
         $laporan = LaporanHarian::findOrFail($id);
 
