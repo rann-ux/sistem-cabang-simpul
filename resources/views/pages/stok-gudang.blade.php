@@ -84,11 +84,11 @@
                 <tbody>
                     @foreach($stok as $s)
                     <tr>
-                        <td><strong>{{ $s->produk->kode_produk ?? '-' }}</strong></td>
+                        <td class="text-center"><strong>{{ $s->produk->kode_produk ?? '-' }}</strong></td>
                         <td>{{ $s->produk->nama_produk ?? '-' }}</td>
                         <td class="num-col"><strong>{{ $s->jumlah }}</strong></td>
                         <td class="num-col">{{ $s->batas_minimum }}</td>
-                        <td>
+                        <td class="text-center">
                             @if($s->jumlah <= 0)
                                 <span class="badge badge-red">Habis</span>
                             @elseif($s->jumlah <= $s->batas_minimum)
@@ -97,10 +97,10 @@
                                 <span class="badge badge-green">Aman</span>
                             @endif
                         </td>
-                        <td>
+                        <td class="text-center">
                             @if($s->jumlah <= 0)
                                 <a href="{{ url('/stok?tab=antarcabang&id_produk=' . $s->id_produk) }}" class="btn btn-primary btn-sm" style="text-decoration:none;">
-                                    Cek Stok Cabang Lain (A8)
+                                    Cek Stok Cabang Lain
                                 </a>
                             @else
                                 <a href="{{ url('/stok?tab=antarcabang&id_produk=' . $s->id_produk) }}" class="btn btn-outline btn-sm" style="text-decoration:none;">
@@ -139,25 +139,25 @@
                 <tbody>
                     @foreach($kirimanPusat as $k)
                     <tr>
-                        <td><strong>{{ $k['no_dokumen_pusat'] }}</strong></td>
+                        <td class="text-center"><strong>{{ $k['no_dokumen_pusat'] }}</strong></td>
                         <td>
                             <div style="font-weight:600; color:#18181B;">{{ $k['nama_produk'] }}</div>
                             <div style="font-size:11px; color:#71717A;">{{ $k['kode_produk'] }}</div>
                         </td>
                         <td class="num-col"><strong>{{ $k['jumlah'] }} unit</strong></td>
-                        <td>{{ $k['tanggal_kirim'] }}</td>
-                        <td>
+                        <td class="text-center">{{ $k['tanggal_kirim'] }}</td>
+                        <td class="text-center">
                             @if($k['sudah_diterima'])
                                 <span class="badge badge-green">Diterima</span>
                             @else
                                 <span class="badge badge-amber">Menunggu konfirmasi</span>
                             @endif
                         </td>
-                        <td>
+                        <td class="text-center">
                             @if($k['sudah_diterima'])
                                 <span style="color:#A1A1AA;">&mdash;</span>
                             @elseif($currentRole === 'gudang_cabang')
-                                <form action="{{ url('/stok/terima') }}" method="POST" style="display:inline;">
+                                <form action="{{ url('/stok/terima') }}" method="POST" style="display:inline-block; margin:0;">
                                     @csrf
                                     <input type="hidden" name="no_dokumen_pusat" value="{{ $k['no_dokumen_pusat'] }}">
                                     <input type="hidden" name="id_produk" value="{{ $k['id_produk'] }}">
@@ -192,7 +192,7 @@
     <div class="card">
         <div class="card-header">
             <div>
-                <div class="card-title">Stok Produk di Cabang Lain (Integrasi Pusat A8 via M7)</div>
+                <div class="card-title">Stok Produk di Cabang Lain</div>
                 <div class="card-sub">Ketersediaan produk {{ $selectedProduk->nama_produk ?? '' }} di setiap cabang.</div>
             </div>
             <span class="badge badge-gray">{{ $selectedProduk->nama_produk ?? '-' }}</span>
@@ -211,9 +211,9 @@
                     @foreach($stokAntarCabang as $ac)
                     <tr>
                         <td><strong>{{ $ac['nama_cabang'] }}{{ $ac['id_cabang'] == $idCabang ? ' (cabang Anda)' : '' }}</strong></td>
-                        <td>{{ $ac['id_cabang'] }}</td>
+                        <td class="text-center">{{ $ac['id_cabang'] }}</td>
                         <td class="num-col"><strong>{{ $ac['jumlah'] }} unit</strong></td>
-                        <td>
+                        <td class="text-center">
                             @if($ac['jumlah'] > 0)
                                 <span class="badge badge-green">Tersedia</span>
                             @else
@@ -250,8 +250,8 @@
                 <tbody>
                     @forelse($mutasis as $m)
                     <tr>
-                        <td>{{ \Carbon\Carbon::parse($m->tanggal)->format('d M Y H:i') }}</td>
-                        <td>
+                        <td class="text-center">{{ \Carbon\Carbon::parse($m->tanggal)->format('d M Y H:i') }}</td>
+                        <td class="text-center">
                             @if($m->jenis === 'masuk')
                                 <span class="badge badge-green">Masuk</span>
                             @else
@@ -262,7 +262,7 @@
                         <td class="num-col" style="font-weight:700; color:{{ $m->jenis === 'masuk' ? '#15976A' : '#B91C1C' }};">
                             {{ $m->jenis === 'masuk' ? '+' : '-' }}{{ $m->jumlah }}
                         </td>
-                        <td><strong>{{ $m->referensi_dokumen }}</strong></td>
+                        <td class="text-center"><strong>{{ $m->referensi_dokumen }}</strong></td>
                     </tr>
                     @empty
                     <tr><td colspan="5" style="text-align:center; color:#71717A;">Belum ada riwayat mutasi.</td></tr>

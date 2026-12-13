@@ -31,23 +31,9 @@
 
     <div style="display: flex; align-items: center; gap: 18px;">
         @if(!$isPusat)
-            @if($curRole === 'admin_cabang' && isset($allCabang) && $allCabang->count() > 0)
-                <form action="{{ route('cabang.switch') }}" method="POST" style="margin: 0;">
-                    @csrf
-                    <select name="id_cabang" onchange="this.form.submit()"
-                        style="height: 32px; background: #FFFFFF; border: 1px solid #E4E4E7; border-radius: 8px; padding: 0 10px; font-size: 11.5px; font-weight: 600; color: #27272A; cursor: pointer;">
-                        @foreach($allCabang as $c)
-                            <option value="{{ $c->id_cabang }}" {{ ($activeCabang?->id_cabang == $c->id_cabang) ? 'selected' : '' }}>
-                                {{ $c->nama_cabang }}
-                            </option>
-                        @endforeach
-                    </select>
-                </form>
-            @else
-                <div style="height: 32px; background: #F8F9FA; border: 1px solid #E4E4E7; border-radius: 8px; padding: 0 12px; display: inline-flex; align-items: center; gap: 8px; font-size: 11.5px; font-weight: 600; color: #27272A;">
-                    <span>{{ $activeCabang->nama_cabang ?? 'Cabang Jambi' }}</span>
-                </div>
-            @endif
+            <div style="height: 32px; background: #F8F9FA; border: 1px solid #E4E4E7; border-radius: 8px; padding: 0 12px; display: inline-flex; align-items: center; gap: 8px; font-size: 11.5px; font-weight: 600; color: #27272A;">
+                <span>{{ $activeCabang->nama_cabang ?? 'Cabang Jambi' }}</span>
+            </div>
         @endif
 
         <div style="display: flex; align-items: center; gap: 10px;">

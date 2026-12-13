@@ -7,7 +7,6 @@
         <p class="page-sub">Pantau arus kas, susun empat laporan harian otomatis, dan kirim ke kantor pusat.</p>
     </div>
 
-    {{-- 3 Tab Utama sesuai Prototipe Hi-Fi --}}
     <div class="tab-bar">
         <a href="{{ url('/keuangan?tab=kas') }}" class="tab-btn {{ $tab === 'kas' ? 'active' : '' }}" style="text-decoration:none;">Buku Kas</a>
         <a href="{{ url('/keuangan?tab=laporan&sub=penjualan') }}" class="tab-btn {{ $tab === 'laporan' ? 'active' : '' }}" style="text-decoration:none;">Laporan Harian</a>
@@ -22,7 +21,7 @@
                 <span class="kpi-label">Kas Masuk</span>
                 <span class="kpi-icon" style="background:#ECFDF5; color:#15976A;">+</span>
             </div>
-            <div class="kpi-val">Rp {{ number_format($kasMasukHariIni, 0, ',', '.') }}</div>
+            <div class="kpi-val">Rp{{ number_format($kasMasukHariIni, 0, ',', '.') }}</div>
             <div class="kpi-foot">Hari ini</div>
         </div>
 
@@ -31,8 +30,8 @@
                 <span class="kpi-label">Kas Keluar</span>
                 <span class="kpi-icon" style="background:#FEF3C7; color:#D97706;">&minus;</span>
             </div>
-            <div class="kpi-val">Rp {{ number_format($kasKeluarHariIni, 0, ',', '.') }}</div>
-            <div class="kpi-foot">Setoran: Rp {{ number_format($setoranHariIni, 0, ',', '.') }}</div>
+            <div class="kpi-val">Rp{{ number_format($kasKeluarHariIni, 0, ',', '.') }}</div>
+            <div class="kpi-foot">Setoran: Rp{{ number_format($setoranHariIni, 0, ',', '.') }}</div>
         </div>
 
         <div class="kpi-card">
@@ -40,12 +39,11 @@
                 <span class="kpi-label">Saldo Kas Hari Ini</span>
                 <span class="kpi-icon" style="background:#EFF6FF; color:#2563EB;">&#9783;</span>
             </div>
-            <div class="kpi-val">Rp {{ number_format($saldoKasHariIni, 0, ',', '.') }}</div>
+            <div class="kpi-val">Rp{{ number_format($saldoKasHariIni, 0, ',', '.') }}</div>
             <div class="kpi-foot">Masuk &minus; keluar &minus; setoran</div>
         </div>
     </div>
 
-    {{-- Toolbar Pencarian (Ikon SVG) & Tombol Catat Kas --}}
     <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:18px; flex-wrap:wrap;">
         <div style="display:flex; gap:12px; flex:1; max-width:540px;">
             <div style="position:relative; flex:1; display:flex; align-items:center;">
@@ -53,9 +51,9 @@
                     <circle cx="11" cy="11" r="8"></circle>
                     <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
                 </svg>
-                <input type="text" id="cariKasInput" onkeyup="filterTabelKas()" class="input" style="width:100%; padding-left:34px; background:#FFFFFF;" placeholder="Cari keterangan atau kode kas...">
+                <input type="text" id="cariKasInput" onkeyup="filterTabelKas()" class="input" style="width:100%; padding-left:34px;" placeholder="Cari keterangan atau kode kas...">
             </div>
-            <select id="filterJenisKas" onchange="filterTabelKas()" class="select" style="background:#FFFFFF; min-width:150px;">
+            <select id="filterJenisKas" onchange="filterTabelKas()" class="select" style="min-width:155px;">
                 <option value="">Semua jenis</option>
                 <option value="Kas Masuk">Kas Masuk</option>
                 <option value="Kas Keluar">Kas Keluar</option>
@@ -67,7 +65,6 @@
         </button>
     </div>
 
-    {{-- Form Catat Kas (Collapsible) --}}
     <div id="formCatatKasBox" class="card" style="display:none; padding: 20px 22px; margin-bottom: 18px; border: 1px solid #DBEAFE;">
         <div class="card-title" style="margin-bottom: 4px;">Catat Pengeluaran / Setoran Kas</div>
         <div class="card-sub" style="margin-bottom: 14px;">Kas masuk otomatis tercatat dari pembayaran faktur; gunakan formulir ini untuk mencatat pengeluaran operasional atau setoran ke pusat.</div>
@@ -108,16 +105,16 @@
                         <th>Kode</th>
                         <th>Keterangan</th>
                         <th>Jenis</th>
-                        <th style="text-align:right;">Jumlah</th>
+                        <th>Jumlah</th>
                     </tr>
                 </thead>
                 <tbody>
                     @forelse($kasList as $ks)
                     <tr>
-                        <td>{{ \Carbon\Carbon::parse($ks->tanggal)->format('d M Y') }}</td>
-                        <td><strong>KAS-{{ str_pad((string)$ks->id_kas, 4, '0', STR_PAD_LEFT) }}</strong></td>
+                        <td class="text-center">{{ \Carbon\Carbon::parse($ks->tanggal)->format('d M Y') }}</td>
+                        <td class="text-center"><strong>KAS-{{ str_pad((string)$ks->id_kas, 4, '0', STR_PAD_LEFT) }}</strong></td>
                         <td>{{ $ks->keterangan }}</td>
-                        <td>
+                        <td class="text-center">
                             @if($ks->jenis === 'masuk')
                                 <span class="badge badge-green">Kas Masuk</span>
                             @elseif($ks->jenis === 'setoran')
@@ -126,8 +123,8 @@
                                 <span class="badge badge-red">Kas keluar</span>
                             @endif
                         </td>
-                        <td style="text-align:right; font-weight:600; color:{{ $ks->jenis === 'masuk' ? '#15976A' : '#18181B' }};">
-                            {{ $ks->jenis === 'masuk' ? '+' : '-' }} Rp {{ number_format($ks->jumlah, 0, ',', '.') }}
+                        <td class="num-col" style="font-weight:600; color:{{ $ks->jenis === 'masuk' ? '#15976A' : '#18181B' }};">
+                            {{ $ks->jenis === 'masuk' ? '+' : '-' }} Rp{{ number_format($ks->jumlah, 0, ',', '.') }}
                         </td>
                     </tr>
                     @empty
@@ -152,7 +149,7 @@
     }
     </script>
 
-    {{-- TAB 2: LAPORAN HARIAN (4 Sub-Tab Pill) --}}
+    {{-- TAB 2: LAPORAN HARIAN --}}
     @elseif($tab === 'laporan')
     <div style="display:inline-flex; gap:6px; background:#F4F4F5; padding:5px; border-radius:10px; margin-bottom:20px; flex-wrap:wrap;">
         <a href="{{ url('/keuangan?tab=laporan&sub=penjualan') }}" style="padding:7px 14px; border-radius:7px; font-size:12.5px; font-weight:600; text-decoration:none; {{ $sub === 'penjualan' ? 'background:#FFFFFF; color:#2563EB; box-shadow:0 1px 3px rgba(0,0,0,0.08);' : 'color:#52525B;' }}">Laporan Penjualan</a>
@@ -182,10 +179,10 @@
                 <tbody>
                     @forelse($lapPenjualan as $fp)
                     <tr>
-                        <td><strong style="color:#2563EB;">{{ $fp->no_faktur }}</strong></td>
+                        <td class="text-center"><strong style="color:#2563EB;">{{ $fp->no_faktur }}</strong></td>
                         <td>{{ $fp->pelanggan->nama ?? '-' }}</td>
-                        <td>Rp {{ number_format($fp->total, 0, ',', '.') }}</td>
-                        <td>
+                        <td class="num-col"><strong>Rp{{ number_format($fp->total, 0, ',', '.') }}</strong></td>
+                        <td class="text-center">
                             @if($fp->status === 'lunas')
                                 <span class="badge badge-green">Lunas</span>
                             @elseif($fp->status === 'dibayar_sebagian')
@@ -203,7 +200,7 @@
         </div>
         <div style="padding:14px 22px; border-top:1px solid #F1F1F4; display:flex; justify-content:space-between; align-items:center; font-size:12.5px;">
             <span style="color:#71717A;">{{ $lapPenjualan->count() }} faktur hari ini</span>
-            <strong>Total penjualan: Rp {{ number_format($lapPenjualan->sum('total'), 0, ',', '.') }}</strong>
+            <strong>Total penjualan: Rp{{ number_format($lapPenjualan->sum('total'), 0, ',', '.') }}</strong>
         </div>
     </div>
 
@@ -229,9 +226,9 @@
                     @forelse($lapStok as $st)
                     <tr>
                         <td><strong>{{ $st->produk->nama_produk ?? '-' }}</strong></td>
-                        <td><strong>{{ $st->jumlah }}</strong></td>
-                        <td>{{ $st->batas_minimum }}</td>
-                        <td>
+                        <td class="text-center"><strong>{{ $st->jumlah }}</strong></td>
+                        <td class="text-center">{{ $st->batas_minimum }}</td>
+                        <td class="text-center">
                             @if($st->jumlah <= 0)
                                 <span class="badge badge-red">Habis</span>
                             @elseif($st->jumlah <= $st->batas_minimum)
@@ -265,17 +262,17 @@
                         <th>Kode</th>
                         <th>Keterangan</th>
                         <th>Jenis</th>
-                        <th style="text-align:right;">Jumlah</th>
+                        <th>Jumlah</th>
                     </tr>
                 </thead>
                 <tbody>
                     @forelse($lapKasMasuk as $km)
                     <tr>
-                        <td>{{ \Carbon\Carbon::parse($km->tanggal)->format('d M Y') }}</td>
-                        <td><strong>KAS-{{ str_pad((string)$km->id_kas, 4, '0', STR_PAD_LEFT) }}</strong></td>
+                        <td class="text-center">{{ \Carbon\Carbon::parse($km->tanggal)->format('d M Y') }}</td>
+                        <td class="text-center"><strong>KAS-{{ str_pad((string)$km->id_kas, 4, '0', STR_PAD_LEFT) }}</strong></td>
                         <td>{{ $km->keterangan }}</td>
-                        <td><span class="badge badge-green">Kas Masuk</span></td>
-                        <td style="text-align:right; font-weight:600; color:#15976A;">+ Rp {{ number_format($km->jumlah, 0, ',', '.') }}</td>
+                        <td class="text-center"><span class="badge badge-green">Kas Masuk</span></td>
+                        <td class="num-col" style="font-weight:600; color:#15976A;">+ Rp{{ number_format($km->jumlah, 0, ',', '.') }}</td>
                     </tr>
                     @empty
                     <tr><td colspan="5" style="text-align:center; color:#71717A;">Belum ada transaksi kas masuk hari ini.</td></tr>
@@ -301,23 +298,23 @@
                         <th>Kode</th>
                         <th>Keterangan</th>
                         <th>Jenis</th>
-                        <th style="text-align:right;">Jumlah</th>
+                        <th>Jumlah</th>
                     </tr>
                 </thead>
                 <tbody>
                     @forelse($lapKasKeluar as $kk)
                     <tr>
-                        <td>{{ \Carbon\Carbon::parse($kk->tanggal)->format('d M Y') }}</td>
-                        <td><strong>KAS-{{ str_pad((string)$kk->id_kas, 4, '0', STR_PAD_LEFT) }}</strong></td>
+                        <td class="text-center">{{ \Carbon\Carbon::parse($kk->tanggal)->format('d M Y') }}</td>
+                        <td class="text-center"><strong>KAS-{{ str_pad((string)$kk->id_kas, 4, '0', STR_PAD_LEFT) }}</strong></td>
                         <td>{{ $kk->keterangan }}</td>
-                        <td>
+                        <td class="text-center">
                             @if($kk->jenis === 'setoran')
                                 <span class="badge badge-amber">Setoran</span>
                             @else
                                 <span class="badge badge-red">Kas keluar</span>
                             @endif
                         </td>
-                        <td style="text-align:right; font-weight:600;">- Rp {{ number_format($kk->jumlah, 0, ',', '.') }}</td>
+                        <td class="num-col" style="font-weight:600;">- Rp{{ number_format($kk->jumlah, 0, ',', '.') }}</td>
                     </tr>
                     @empty
                     <tr><td colspan="5" style="text-align:center; color:#71717A;">Belum ada transaksi kas keluar atau setoran hari ini.</td></tr>
@@ -334,7 +331,7 @@
         <div class="card-header">
             <div>
                 <div class="card-title">Pengiriman Empat Laporan Harian ke Pusat</div>
-                <div class="card-sub">Dikirim lewat layanan integrasi M7 (A1) dengan HTTPS dan JSON. Tanggal laporan: {{ now()->translatedFormat('d F Y') }}.</div>
+                <div class="card-sub">Dikirim secara otomatis ke sistem Kantor Pusat. Tanggal laporan: {{ now()->translatedFormat('d F Y') }}.</div>
             </div>
         </div>
         <div class="table-wrap">
@@ -343,26 +340,26 @@
                     <tr>
                         <th>Laporan</th>
                         <th>Isi</th>
-                        <th>Endpoint</th>
+                        <th>Tujuan</th>
                         <th>Status Kirim</th>
                     </tr>
                 </thead>
                 <tbody>
                     @php
                         $daftarLap = [
-                            ['key' => 'penjualan', 'nama' => 'Laporan Penjualan', 'isi' => 'Rp ' . number_format($lapPenjualan->sum('total'), 0, ',', '.')],
+                            ['key' => 'penjualan', 'nama' => 'Laporan Penjualan', 'isi' => 'Rp' . number_format($lapPenjualan->sum('total'), 0, ',', '.')],
                             ['key' => 'stok', 'nama' => 'Laporan Stok Barang', 'isi' => $lapStok->sum('jumlah') . ' unit'],
-                            ['key' => 'kas_masuk', 'nama' => 'Laporan Kas Masuk', 'isi' => 'Rp ' . number_format($kasMasukHariIni, 0, ',', '.')],
-                            ['key' => 'kas_keluar', 'nama' => 'Laporan Kas Keluar (termasuk setoran)', 'isi' => 'Rp ' . number_format($kasKeluarHariIni + $setoranHariIni, 0, ',', '.')],
+                            ['key' => 'kas_masuk', 'nama' => 'Laporan Kas Masuk', 'isi' => 'Rp' . number_format($kasMasukHariIni, 0, ',', '.')],
+                            ['key' => 'kas_keluar', 'nama' => 'Laporan Kas Keluar (termasuk setoran)', 'isi' => 'Rp' . number_format($kasKeluarHariIni + $setoranHariIni, 0, ',', '.')],
                         ];
                         $belumCount = collect($daftarLap)->filter(fn($d) => ($statusLaporan[$d['key']] ?? '') !== 'terkirim')->count();
                     @endphp
                     @foreach($daftarLap as $dl)
                     <tr>
                         <td><strong>{{ $dl['nama'] }}</strong></td>
-                        <td>{{ $dl['isi'] }}</td>
-                        <td><strong>A1</strong></td>
-                        <td>
+                        <td class="num-col">{{ $dl['isi'] }}</td>
+                        <td class="text-center">Kantor Pusat</td>
+                        <td class="text-center">
                             @if(($statusLaporan[$dl['key']] ?? '') === 'terkirim')
                                 <span class="badge badge-green">&#10003; Terkirim</span>
                             @else

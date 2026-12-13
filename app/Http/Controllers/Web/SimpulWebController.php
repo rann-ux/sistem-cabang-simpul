@@ -3,852 +3,1073 @@
 namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
-use App\Models\{Cabang, DetailFaktur, Faktur, Karyawan, KasTransaksi, LaporanHarian, MutasiStok, Pelanggan, Pembayaran, PenerimaanBarang, POPengantaran, Produk, Promo, Stok};
+use App\Models\Cabang;
+use App\Models\DetailFaktur;
+use App\Models\Faktur;
+use App\Models\KasTransaksi as Kas;
+use App\Models\MutasiStok;
+use App\Models\Pelanggan;
+use App\Models\Pembayaran;
+use App\Models\PenerimaanBarang;
+use App\Models\POPengantaran as PoPengantaran;
+use App\Models\Produk;
+use App\Models\Promo;
+use App\Models\Stok;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 
 class SimpulWebController extends Controller
 {
-    private function ensureAuthenticated()
-    {
-        if (!session('simpul_logged_in')) {
-            return redirect('/login')->with('error', 'Silakan masuk terlebih dahulu untuk mengakses sistem.');
-        }
-        return null;
-    }
+    private const ROLES = [
+        'admin_cabang' => [
+            'username' => 'admin.cabang',
+            'name' => 'Admin Cabang',
+            'role' => 'Admin Cabang',
+            'initials' => 'AC',
+        ],
+        'sales_cabang' => [
+            'username' => 'sales.jambi',
+            'name' => 'Sales Cabang',
+            'role' => 'Sales Cabang',
+            'initials' => 'SC',
+        ],
+        'gudang_cabang' => [
+            'username' => 'gudang.jambi',
+            'name' => 'Petugas Gudang',
+            'role' => 'Petugas Gudang',
+            'initials' => 'PG',
+        ],
+        'manajer_cabang' => [
+            'username' => 'manajer.jambi',
+            'name' => 'Manajer Cabang',
+            'role' => 'Manajer Cabang',
+            'initials' => 'MC',
+        ],
+        'admin_pusat' => [
+            'username' => 'admin.pusat',
+            'name' => 'Admin Pusat',
+            'role' => 'Admin Pusat',
+            'initials' => 'AP',
+        ],
+    ];
 
-    private function authorizeRoles(array $allowedRoles)
-    {
-        if ($redirect = $this->ensureAuthenticated()) {
-            return $redirect;
-        }
-        $currentRole = session('role_key', 'admin_cabang');
-        if (!in_array($currentRole, $allowedRoles, true)) {
-            $fallback = $currentRole === 'admin_pusat' ? '/pusat' : '/dashboard';
-            return redirect($fallback)->with('error', 'Anda tidak memiliki hak akses untuk melakukan aksi atau membuka halaman tersebut.');
-        }
-        return null;
-    }
+    // =========================================================================
+    // AUTENTIKASI & SESI
+    // =========================================================================
 
-    private function currentCabangId(): int
-    {
-        return (int) session('id_cabang', Cabang::value('id_cabang') ?? 1);
-    }
-
-    private function currentKaryawanId(): int
-    {
-        return (int) session('id_karyawan', Karyawan::value('id_karyawan') ?? 1);
-    }
-
-    private function baseViewData(): array
-    {
-        $idCabang = $this->currentCabangId();
-        $cabang = Cabang::find($idCabang);
-        $allCabang = Cabang::orderBy('id_cabang')->get();
-
-        return [
-            'activeCabang' => $cabang,
-            'allCabang' => $allCabang,
-            'roleKey' => session('role_key', 'admin_cabang'),
-            'userName' => session('user_name', 'Admin Cabang'),
-            'userRole' => session('user_role', 'Admin Cabang'),
-            'userInitials' => session('user_initials', 'AC'),
-        ];
-    }
-
-    // --- AUTH ---
     public function showLogin()
     {
-        if (session('simpul_logged_in')) {
-            return redirect(session('role_key') === 'admin_pusat' ? '/pusat' : '/dashboard');
+        if (session()->has('role_key')) {
+            return session('role_key') === 'admin_pusat'
+                ? redirect('/pusat')
+                : redirect('/dashboard');
         }
+
         return view('pages.login');
     }
 
     public function login(Request $request)
     {
         $request->validate([
-            'username' => 'required|string',
-            'password' => 'required|string',
-        ], [
-            'username.required' => 'Nama pengguna wajib diisi.',
-            'password.required' => 'Kata sandi wajib diisi.',
+            'username' => ['required', 'string'],
+            'password' => ['required', 'string'],
         ]);
 
-        $username = strtolower(trim($request->input('username')));
-        $password = $request->input('password');
+        $uname = strtolower(trim($request->input('username')));
+        $pwd = $request->input('password');
 
-        $acc = null;
-        if ($username === 'admin.pusat') {
-            $acc = ['role_key' => 'admin_pusat', 'role' => 'Admin Pusat', 'name' => 'Admin Pusat', 'cabang' => 'Cabang Jambi'];
-        } elseif ($username === 'admin.cabang') {
-            $acc = ['role_key' => 'admin_cabang', 'role' => 'Admin Cabang', 'name' => 'Admin Jambi', 'cabang' => 'Cabang Jambi'];
-        } elseif (str_contains($username, '.')) {
-            [$prefix, $kota] = explode('.', $username, 2);
-            $roleMap = [
-                'admin'   => ['role_key' => 'admin_cabang',   'role' => 'Admin Cabang'],
-                'sales'   => ['role_key' => 'sales_cabang',   'role' => 'Sales Cabang'],
-                'gudang'  => ['role_key' => 'gudang_cabang',  'role' => 'Petugas Gudang'],
-                'manajer' => ['role_key' => 'manajer_cabang', 'role' => 'Manajer Cabang'],
-            ];
-            $cabangMap = [
-                'jambi'     => 'Cabang Jambi',
-                'palembang' => 'Cabang Palembang',
-                'pekanbaru' => 'Cabang Pekanbaru',
-                'jakarta'   => 'Cabang Jakarta',
-                'bandung'   => 'Cabang Bandung',
-            ];
-            $namedUsers = [
-                'sales.jambi'     => 'Sari Wulandari',
-                'gudang.jambi'    => 'Joko Pratama',
-                'sales.palembang' => 'Rina Oktaviani',
-            ];
-
-            if (isset($roleMap[$prefix], $cabangMap[$kota])) {
-                $r = $roleMap[$prefix];
-                $acc = [
-                    'role_key' => $r['role_key'],
-                    'role'     => $r['role'],
-                    'name'     => $namedUsers[$username] ?? (ucfirst($prefix) . ' ' . ucfirst($kota)),
-                    'cabang'   => $cabangMap[$kota],
-                ];
-            }
-        }
-
-        if ($password !== 'simpul2026' || !$acc) {
+        if ($pwd !== 'simpul2026') {
             return back()
                 ->withInput($request->only('username'))
-                ->with('error', 'Nama pengguna atau kata sandi tidak sesuai.');
+                ->with('error', 'Nama pengguna atau kata sandi salah.');
         }
 
-        $cabang = Cabang::where('nama_cabang', $acc['cabang'])->first() ?? Cabang::first();
-        $karyawan = Karyawan::where('id_cabang', $cabang?->id_cabang ?? 1)->first() ?? Karyawan::first();
+        // Pecah format "peran.cabang" (contoh: admin.jambi, sales.jambi, gudang.jambi, admin.pusat)
+        $parts = explode('.', $uname, 2);
+        if (count($parts) !== 2 || $parts[0] === '' || $parts[1] === '') {
+            return back()
+                ->withInput($request->only('username'))
+                ->with('error', 'Format nama pengguna harus peran.cabang (contoh: gudang.jambi atau sales.jambi).');
+        }
+
+        [$prefixPeran, $suffixCabang] = $parts;
+
+        $matchedKey = match (true) {
+            $prefixPeran === 'admin' && $suffixCabang === 'pusat' => 'admin_pusat',
+            $prefixPeran === 'admin' => 'admin_cabang',
+            $prefixPeran === 'sales' => 'sales_cabang',
+            in_array($prefixPeran, ['gudang', 'petugas', 'petugas_gudang'], true) => 'gudang_cabang',
+            $prefixPeran === 'manajer' => 'manajer_cabang',
+            default => null,
+        };
+
+        if (!$matchedKey) {
+            return back()
+                ->withInput($request->only('username'))
+                ->with('error', 'Peran tidak dikenali. Gunakan awalan admin, sales, gudang, atau manajer.');
+        }
+
+        // Cocokkan cabang dari bagian belakang username (jambi, palembang, pekanbaru, jakarta, bandung)
+        $matchedCabang = null;
+        if (!in_array($suffixCabang, ['pusat', 'cabang'], true)) {
+            $matchedCabang = Cabang::whereRaw('LOWER(nama_cabang) LIKE ?', ['%' . $suffixCabang . '%'])
+                ->orderBy('id_cabang')
+                ->first();
+        }
+
+        $defaultCabang = $matchedCabang ?? Cabang::orderBy('id_cabang')->first();
+        $idCabang = $defaultCabang ? (int) $defaultCabang->id_cabang : 1;
+
+        // Ambil nama asli karyawan aktif dari tabel karyawan sesuai peran & cabang
+        $karyawanQuery = DB::table('karyawan')
+            ->where('peran', $matchedKey)
+            ->where('status', 'aktif');
+
+        if ($matchedKey !== 'admin_pusat') {
+            $karyawanQuery->where('id_cabang', $idCabang);
+        }
+
+        $karyawan = $karyawanQuery->first()
+            ?? DB::table('karyawan')->where('peran', $matchedKey)->where('status', 'aktif')->first();
+
+        $displayName = $karyawan->nama ?? self::ROLES[$matchedKey]['name'];
+        $words = preg_split('/\s+/', trim($displayName));
+        $initials = count($words) >= 2
+            ? strtoupper(substr($words[0], 0, 1) . substr($words[1], 0, 1))
+            : strtoupper(substr($displayName, 0, 2));
 
         session([
-            'simpul_logged_in' => true,
-            'role_key' => $acc['role_key'],
-            'id_cabang' => $cabang?->id_cabang ?? 1,
-            'id_karyawan' => $karyawan?->id_karyawan ?? 1,
-            'user_name' => $acc['name'],
-            'user_role' => $acc['role'],
-            'user_initials' => collect(explode(' ', $acc['name']))->filter()->map(fn($w) => strtoupper($w[0]))->take(2)->implode(''),
+            'role_key' => $matchedKey,
+            'user_name' => $displayName,
+            'user_role' => self::ROLES[$matchedKey]['role'],
+            'user_initials' => $initials,
+            'id_cabang' => $idCabang,
+            'pusat_online' => true,
         ]);
 
-        if ($acc['role_key'] === 'admin_pusat') {
-            return redirect('/pusat');
-        }
+        return $matchedKey === 'admin_pusat'
+            ? redirect('/pusat')
+            : redirect('/dashboard');
+    }
 
-        return redirect('/dashboard');
+    public function logout(Request $request)
+    {
+        $request->session()->flush();
+
+        return redirect('/login')->with('sukses', 'Anda telah keluar dari sistem.');
     }
 
     public function switchCabang(Request $request)
     {
-        if ($redirect = $this->authorizeRoles(['admin_cabang'])) return $redirect;
-
-        $data = $request->validate([
-            'id_cabang' => 'required|integer|exists:cabang,id_cabang',
+        $request->validate([
+            'id_cabang' => ['required', 'integer', 'exists:cabang,id_cabang'],
         ]);
 
-        $cabang = Cabang::findOrFail($data['id_cabang']);
-        session(['id_cabang' => $cabang->id_cabang]);
+        session(['id_cabang' => (int) $request->input('id_cabang')]);
 
-        return back()->with('sukses', 'Cabang aktif berhasil diganti ke ' . $cabang->nama_cabang . '.');
+        return back()->with('sukses', 'Cabang aktif berhasil diperbarui.');
     }
 
-    public function logout()
+    // =========================================================================
+    // HELPER KONTEKS CABANG & USER
+    // =========================================================================
+
+    private function currentCabangId(): int
     {
-        session()->forget(['simpul_logged_in', 'role_key', 'id_cabang', 'id_karyawan', 'user_name', 'user_role', 'user_initials']);
-        return redirect('/login')->with('sukses', 'Anda telah keluar dari sistem.');
+        $id = (int) session('id_cabang', 0);
+        if ($id > 0 && Cabang::where('id_cabang', $id)->exists()) {
+            return $id;
+        }
+
+        $first = Cabang::orderBy('id_cabang')->first();
+        $fallback = $first ? (int) $first->id_cabang : 1;
+        session(['id_cabang' => $fallback]);
+
+        return $fallback;
     }
 
-    // --- 1. DASHBOARD ---
+    private function sharedViewData(): array
+    {
+        $roleKey = session('role_key', 'admin_cabang');
+        $roleMeta = self::ROLES[$roleKey] ?? self::ROLES['admin_cabang'];
+        $idCabang = $this->currentCabangId();
+        $cabangs = Cabang::orderBy('id_cabang')->get();
+        $activeCabang = $cabangs->firstWhere('id_cabang', $idCabang) ?? $cabangs->first();
+
+        return [
+            'roleKey' => $roleKey,
+            'userName' => session('user_name', $roleMeta['name']),
+            'userRole' => session('user_role', $roleMeta['role']),
+            'userInitials' => session('user_initials', $roleMeta['initials']),
+            'idCabang' => $idCabang,
+            'cabangs' => $cabangs,
+            'activeCabang' => $activeCabang,
+        ];
+    }
+
+    // =========================================================================
+    // 1. DASHBOARD CABANG
+    // =========================================================================
+
     public function dashboard()
     {
-        if ($redirect = $this->authorizeRoles(['admin_cabang', 'sales_cabang', 'gudang_cabang', 'manajer_cabang'])) return $redirect;
-
-        $idCabang = $this->currentCabangId();
+        $data = $this->sharedViewData();
+        $idCabang = $data['idCabang'];
         $today = now()->toDateString();
 
-        $penjualanHariIni = Faktur::where('id_cabang', $idCabang)->whereDate('tanggal', $today)->sum('total');
-        $stokTersedia = Stok::where('id_cabang', $idCabang)->sum('jumlah');
-        $kategoriCount = Produk::distinct('kategori')->count('kategori');
-        $kasMasuk = KasTransaksi::where('id_cabang', $idCabang)->whereDate('tanggal', $today)->where('jenis', 'masuk')->sum('jumlah');
-        $kasKeluar = KasTransaksi::where('id_cabang', $idCabang)->whereDate('tanggal', $today)->whereIn('jenis', ['keluar', 'setoran'])->sum('jumlah');
-
-        $faktur = Faktur::with(['pelanggan', 'pembayaran'])
+        $faktursHariIni = Faktur::with('pelanggan')
             ->where('id_cabang', $idCabang)
-            ->latest('id_faktur')
-            ->take(5)
+            ->whereDate('tanggal', $today)
+            ->orderByDesc('id_faktur')
             ->get();
 
+        $penjualanHariIni = (float) $faktursHariIni->sum('total');
+        $jumlahFakturHariIni = $faktursHariIni->count();
+
+        $fakturBelumLunas = Faktur::where('id_cabang', $idCabang)
+            ->whereIn('status', ['belum_dibayar', 'dibayar_sebagian'])
+            ->count();
+
+        $kasMasukHariIni = (float) Kas::where('id_cabang', $idCabang)
+            ->whereDate('tanggal', $today)
+            ->where('jenis', 'masuk')
+            ->sum('jumlah');
+
+        $kasKeluarHariIni = (float) Kas::where('id_cabang', $idCabang)
+            ->whereDate('tanggal', $today)
+            ->where('jenis', 'keluar')
+            ->sum('jumlah');
+
+        $setoranHariIni = (float) Kas::where('id_cabang', $idCabang)
+            ->whereDate('tanggal', $today)
+            ->where('jenis', 'setoran')
+            ->sum('jumlah');
+
+        $totalKeluarHariIni = $kasKeluarHariIni + $setoranHariIni;
+        $saldoKasHariIni = $kasMasukHariIni - $totalKeluarHariIni;
+
+        $stokList = Stok::with('produk')
+            ->where('id_cabang', $idCabang)
+            ->get();
+
+        $stokTersedia = (int) $stokList->sum('jumlah');
+        $kategoriCount = $stokList->pluck('produk.kategori')->filter()->unique()->count() ?: $stokList->count();
+        $stokMinimumList = $stokList->filter(fn ($s) => $s->jumlah <= $s->batas_minimum)->values();
+
+        $kirimanMenunggu = PenerimaanBarang::where('id_cabang', $idCabang)->count();
+        $menungguCount = max(0, 2 - $kirimanMenunggu);
+
+        // Tren penjualan 7 hari terakhir untuk grafik dashboard
         $tren7Hari = [];
-        $hariMap = ['Sun' => 'Min', 'Mon' => 'Sen', 'Tue' => 'Sel', 'Wed' => 'Rab', 'Thu' => 'Kam', 'Fri' => 'Jum', 'Sat' => 'Sab'];
         for ($i = 6; $i >= 0; $i--) {
-            $d = now()->subDays($i);
-            $total = Faktur::where('id_cabang', $idCabang)->whereDate('tanggal', $d->toDateString())->sum('total');
+            $tgl = now()->subDays($i);
+            $totalHari = (float) Faktur::where('id_cabang', $idCabang)
+                ->whereDate('tanggal', $tgl->toDateString())
+                ->sum('total');
+
             $tren7Hari[] = [
-                'hari' => $hariMap[$d->format('D')] ?? $d->format('D'),
-                'tanggal' => $d->format('d M'),
-                'total' => (float) $total,
-            ];
-        }
-        $total7Hari = collect($tren7Hari)->sum('total');
-
-        $aktivitas = [];
-        if ($faktur->first()) {
-            $aktivitas[] = [
-                'judul' => 'Transaksi penjualan berhasil',
-                'sub' => 'Faktur ' . $faktur->first()->no_faktur . ' · ' . \Carbon\Carbon::parse($faktur->first()->tanggal)->format('H:i'),
-                'nilai' => 'Rp ' . number_format($faktur->first()->total, 0, ',', '.'),
-                'warna' => 'emerald',
-            ];
-        }
-        $lastTerima = PenerimaanBarang::where('id_cabang', $idCabang)->latest('id_penerimaan')->first();
-        if ($lastTerima) {
-            $aktivitas[] = [
-                'judul' => 'Penerimaan stok dari pusat',
-                'sub' => 'Kiriman ' . $lastTerima->no_dokumen_pusat . ' · ' . \Carbon\Carbon::parse($lastTerima->tanggal)->format('H:i'),
-                'nilai' => '+' . $lastTerima->jumlah . ' item',
-                'warna' => 'red',
-            ];
-        }
-        $lastLap = LaporanHarian::where('id_cabang', $idCabang)->where('status_kirim', 'terkirim')->latest('id_laporan')->first();
-        if ($lastLap) {
-            $aktivitas[] = [
-                'judul' => 'Laporan harian dikirim',
-                'sub' => 'Integrasi pusat · ' . \Carbon\Carbon::parse($lastLap->tgl_kirim ?? now())->format('H:i'),
-                'nilai' => 'Berhasil',
-                'warna' => 'indigo',
-            ];
-        }
-        $lastPelanggan = Pelanggan::latest('id_pelanggan')->first();
-        if ($lastPelanggan) {
-            $aktivitas[] = [
-                'judul' => 'Pelanggan baru ditambahkan',
-                'sub' => $lastPelanggan->nama,
-                'nilai' => 'Data baru',
-                'warna' => 'amber',
+                'tanggal' => $tgl->format('d M'),
+                'hari' => $tgl->translatedFormat('D'),
+                'total' => $totalHari,
             ];
         }
 
-        return view('pages.dashboard', array_merge($this->baseViewData(), compact(
-            'penjualanHariIni',
-            'stokTersedia',
-            'kategoriCount',
-            'kasMasuk',
-            'kasKeluar',
-            'faktur',
-            'tren7Hari',
-            'total7Hari',
-            'aktivitas'
-        )));
+        $fakturTerbaru = Faktur::with(['pelanggan', 'pembayaran'])
+            ->where('id_cabang', $idCabang)
+            ->orderByDesc('tanggal')
+            ->orderByDesc('id_faktur')
+            ->limit(6)
+            ->get();
+
+        $aktivitas = $fakturTerbaru->take(5)->map(function ($f) {
+            return [
+                'judul' => 'Faktur ' . $f->no_faktur . ' (' . ($f->pelanggan->nama ?? 'Pelanggan') . ')',
+                'sub' => \Carbon\Carbon::parse($f->tanggal)->format('d M Y · H:i'),
+                'nilai' => 'Rp' . number_format((float) $f->total, 0, ',', '.'),
+                'warna' => $f->status === 'lunas' ? 'emerald' : 'amber',
+            ];
+        })->toArray();
+
+        return view('pages.dashboard', array_merge($data, [
+            'penjualanHariIni' => $penjualanHariIni,
+            'jumlahFakturHariIni' => $jumlahFakturHariIni,
+            'fakturBelumLunas' => $fakturBelumLunas,
+            'stokTersedia' => $stokTersedia,
+            'kategoriCount' => $kategoriCount,
+            'kasMasuk' => $kasMasukHariIni,
+            'kasKeluar' => $totalKeluarHariIni,
+            'saldoKasHariIni' => $saldoKasHariIni,
+            'kasMasukHariIni' => $kasMasukHariIni,
+            'kasKeluarHariIni' => $totalKeluarHariIni,
+            'stokMinimumList' => $stokMinimumList,
+            'menungguCount' => $menungguCount,
+            'tren7Hari' => $tren7Hari,
+            'total7Hari' => collect($tren7Hari)->sum('total'),
+            'aktivitas' => $aktivitas,
+            'faktur' => $fakturTerbaru,
+            'fakturTerbaru' => $fakturTerbaru,
+        ]));
     }
 
-    // --- 2. PRODUK, PROMO & PELANGGAN (US-01 & US-02) ---
+    // =========================================================================
+    // 2. PRODUK, PROMO & PELANGGAN
+    // =========================================================================
+
     public function master(Request $request)
     {
-        if ($redirect = $this->authorizeRoles(['admin_cabang', 'sales_cabang', 'gudang_cabang', 'manajer_cabang'])) return $redirect;
-
-        $roleKey = session('role_key', 'admin_cabang');
+        $data = $this->sharedViewData();
+        $idCabang = $data['idCabang'];
         $tab = $request->query('tab', 'produk');
-        if ($roleKey === 'gudang_cabang' && $tab === 'cabang') {
+
+        if ($data['roleKey'] === 'gudang_cabang' && $tab === 'pelanggan') {
             $tab = 'produk';
         }
 
-        $today = now()->toDateString();
         $produk = Produk::orderBy('kode_produk')->get();
-        $kategoris = Produk::distinct('kategori')->pluck('kategori');
+        $kategoris = $produk->pluck('kategori')->filter()->unique()->values();
+        $stokMap = Stok::where('id_cabang', $idCabang)->pluck('jumlah', 'id_produk');
+        $promo = Promo::orderByDesc('id_promo')->get();
+        $pelanggan = Pelanggan::orderByDesc('id_pelanggan')->get();
 
-        // US-01 Kriteria #2: Hanya promo aktif & berada dalam rentang tgl_mulai s.d. tgl_selesai
-        $promo = Promo::where('status', 'aktif')
-            ->whereDate('tgl_mulai', '<=', $today)
-            ->whereDate('tgl_selesai', '>=', $today)
-            ->orderBy('kode_promo')
-            ->get();
-
-        $pelanggan = Pelanggan::orderBy('id_pelanggan')->get();
-        $cabang = Cabang::orderBy('id_cabang')->get();
-
-        return view('pages.produk-promo-pelanggan', array_merge($this->baseViewData(), compact(
-            'tab',
-            'produk',
-            'kategoris',
-            'promo',
-            'pelanggan',
-            'cabang'
-        )));
+        return view('pages.produk-promo-pelanggan', array_merge($data, [
+            'tab' => $tab,
+            'produk' => $produk,
+            'kategoris' => $kategoris,
+            'stokMap' => $stokMap,
+            'promo' => $promo,
+            'pelanggan' => $pelanggan,
+            'cabang' => $data['cabangs'],
+        ]));
     }
 
     public function storePelanggan(Request $request)
     {
-        // US-02 Kriteria #4: Hanya Admin Cabang yang boleh menambah pelanggan (Sales ditolak)
-        if ($redirect = $this->authorizeRoles(['admin_cabang'])) return $redirect;
-
-        $data = $request->validate([
-            'nama' => 'required|string|max:100',
-            'alamat' => 'required|string',
-            'no_hp' => 'required|string|max:20',
+        $request->validate([
+            'nama' => ['required', 'string', 'max:150'],
+            'alamat' => ['required', 'string'],
+            'no_hp' => ['required', 'string', 'max:30'],
         ]);
 
-        Pelanggan::create($data);
+        Pelanggan::create([
+            'nama' => $request->input('nama'),
+            'alamat' => $request->input('alamat'),
+            'no_hp' => $request->input('no_hp'),
+        ]);
 
-        return redirect('/master?tab=pelanggan')->with('sukses', 'Pelanggan baru berhasil ditambahkan ke database.');
+        return redirect('/master?tab=pelanggan')->with('sukses', 'Pelanggan baru berhasil ditambahkan.');
     }
 
-    // --- 3. STOK & GUDANG (US-03 & US-04) ---
+    // =========================================================================
+    // 3. STOK & GUDANG
+    // =========================================================================
+
     public function stok(Request $request)
     {
-        if ($redirect = $this->authorizeRoles(['admin_cabang', 'sales_cabang', 'gudang_cabang', 'manajer_cabang'])) return $redirect;
-
-        $roleKey = session('role_key', 'admin_cabang');
+        $data = $this->sharedViewData();
+        $idCabang = $data['idCabang'];
         $tab = $request->query('tab', 'saldo');
-        if ($roleKey === 'sales_cabang' && in_array($tab, ['kiriman', 'mutasi'], true)) {
+
+        if ($data['roleKey'] === 'sales_cabang' && in_array($tab, ['kiriman', 'mutasi'], true)) {
             $tab = 'saldo';
         }
 
-        $idCabang = $this->currentCabangId();
-        $selectedProdukId = (int) $request->query('id_produk', Produk::value('id_produk') ?? 1);
+        $stok = Stok::with('produk')
+            ->where('id_cabang', $idCabang)
+            ->orderBy('id_produk')
+            ->get();
 
-        $stok = Stok::with('produk')->where('id_cabang', $idCabang)->get();
-        $totalStok = $stok->sum('jumlah');
-        $stokMinimumCount = $stok->filter(fn($s) => $s->jumlah <= $s->batas_minimum)->count();
+        $totalStok = (int) $stok->sum('jumlah');
+        $stokMinimumCount = $stok->filter(fn ($s) => $s->jumlah <= $s->batas_minimum)->count();
 
-        $kirimanPusat = [
-            ['no_dokumen_pusat' => 'KRM-0261', 'id_produk' => 7, 'jumlah' => 6, 'tanggal_kirim' => now()->format('d M Y')],
-            ['no_dokumen_pusat' => 'KRM-0262', 'id_produk' => 6, 'jumlah' => 5, 'tanggal_kirim' => now()->format('d M Y')],
-            ['no_dokumen_pusat' => 'KRM-0263', 'id_produk' => 1, 'jumlah' => 2, 'tanggal_kirim' => now()->format('d M Y')],
-        ];
+        $produkList = Produk::orderBy('kode_produk')->get();
+        $p1 = $produkList->first();
+        $p2 = $produkList->skip(1)->first() ?? $p1;
 
-        $extraKiriman = session('pusat_kiriman_baru', []);
-        foreach ($extraKiriman as $ek) {
-            if ((int) ($ek['id_cabang'] ?? $idCabang) === $idCabang) {
-                $kirimanPusat[] = [
-                    'no_dokumen_pusat' => $ek['no_dokumen'],
-                    'id_produk' => $ek['id_produk'],
-                    'jumlah' => $ek['jumlah'],
-                    'tanggal_kirim' => $ek['waktu'] ?? now()->format('d M Y'),
+        $daftarKiriman = [];
+        if ($p1) {
+            $daftarKiriman[] = [
+                'no_dokumen_pusat' => 'DOK-PST-2026-081',
+                'id_produk' => $p1->id_produk,
+                'kode_produk' => $p1->kode_produk,
+                'nama_produk' => $p1->nama_produk,
+                'jumlah' => 8,
+                'tanggal_kirim' => now()->subDay()->format('d M Y'),
+            ];
+        }
+        if ($p2) {
+            $daftarKiriman[] = [
+                'no_dokumen_pusat' => 'DOK-PST-2026-082',
+                'id_produk' => $p2->id_produk,
+                'kode_produk' => $p2->kode_produk,
+                'nama_produk' => $p2->nama_produk,
+                'jumlah' => 12,
+                'tanggal_kirim' => now()->format('d M Y'),
+            ];
+        }
+
+        $diterimaDocs = PenerimaanBarang::where('id_cabang', $idCabang)
+            ->pluck('no_dokumen_pusat')
+            ->toArray();
+
+        $kirimanPusat = collect($daftarKiriman)->map(function ($item) use ($diterimaDocs) {
+            $item['sudah_diterima'] = in_array($item['no_dokumen_pusat'], $diterimaDocs, true);
+
+            return $item;
+        });
+
+        if (Schema::hasTable('kiriman_pusat')) {
+            $kirimanDb = DB::table('kiriman_pusat')
+                ->where('id_cabang', $idCabang)
+                ->orderByDesc('id_kiriman')
+                ->get();
+
+            foreach ($kirimanDb as $kd) {
+                $prod = $produkList->firstWhere('id_produk', $kd->id_produk);
+                if ($prod) {
+                    $kirimanPusat->push([
+                        'no_dokumen_pusat' => $kd->no_dokumen_pusat,
+                        'id_produk' => $prod->id_produk,
+                        'kode_produk' => $prod->kode_produk,
+                        'nama_produk' => $prod->nama_produk,
+                        'jumlah' => (int) $kd->jumlah,
+                        'tanggal_kirim' => \Carbon\Carbon::parse($kd->tanggal_kirim)->format('d M Y'),
+                        'sudah_diterima' => in_array($kd->no_dokumen_pusat, $diterimaDocs, true) || $kd->status === 'diterima',
+                    ]);
+                }
+            }
+        }
+
+        $menungguCount = $kirimanPusat->where('sudah_diterima', false)->count();
+
+        $mutasis = MutasiStok::with('stok.produk')
+            ->whereHas('stok', fn ($q) => $q->where('id_cabang', $idCabang))
+            ->orderByDesc('tanggal')
+            ->orderByDesc('id_mutasi')
+            ->limit(30)
+            ->get();
+
+        $selectedProdukId = (int) $request->query('id_produk', $p1 ? $p1->id_produk : 1);
+        $selectedProduk = $produkList->firstWhere('id_produk', $selectedProdukId) ?? $p1;
+        $stokAntarCabang = [];
+
+        if ($selectedProduk) {
+            foreach ($data['cabangs'] as $cb) {
+                $stCab = Stok::where('id_cabang', $cb->id_cabang)
+                    ->where('id_produk', $selectedProduk->id_produk)
+                    ->first();
+
+                $stokAntarCabang[] = [
+                    'id_cabang' => $cb->id_cabang,
+                    'nama_cabang' => $cb->nama_cabang,
+                    'jumlah' => $stCab ? (int) $stCab->jumlah : 0,
                 ];
             }
         }
 
-        $diterimaDocs = PenerimaanBarang::where('id_cabang', $idCabang)->pluck('no_dokumen_pusat')->toArray();
-        $produkById = Produk::all()->keyBy('id_produk');
-
-        foreach ($kirimanPusat as &$k) {
-            $k['sudah_diterima'] = in_array($k['no_dokumen_pusat'], $diterimaDocs);
-            $prod = $produkById->get($k['id_produk']);
-            $k['nama_produk'] = $prod?->nama_produk ?? ('Produk #' . $k['id_produk']);
-            $k['kode_produk'] = $prod?->kode_produk ?? 'PRD';
-            $k['tanggal_kirim'] = $k['tanggal_kirim'] ?? now()->format('d M Y');
-        }
-        unset($k);
-
-        $menungguCount = collect($kirimanPusat)->where('sudah_diterima', false)->count();
-
-        $stokAntarCabang = Cabang::all()->map(function ($c) use ($selectedProdukId) {
-            $s = Stok::where('id_cabang', $c->id_cabang)->where('id_produk', $selectedProdukId)->first();
-            return [
-                'id_cabang' => $c->id_cabang,
-                'nama_cabang' => $c->nama_cabang,
-                'jumlah' => $s?->jumlah ?? 0,
-            ];
-        })->toArray();
-
-        $mutasis = MutasiStok::with(['stok.produk', 'karyawan'])
-            ->whereHas('stok', fn($q) => $q->where('id_cabang', $idCabang))
-            ->latest('id_mutasi')
-            ->take(30)
-            ->get();
-
-        $produk = Produk::orderBy('kode_produk')->get();
-        $selectedProduk = $produkById->get($selectedProdukId);
-
-        return view('pages.stok-gudang', array_merge($this->baseViewData(), compact(
-            'tab',
-            'stok',
-            'totalStok',
-            'stokMinimumCount',
-            'kirimanPusat',
-            'menungguCount',
-            'stokAntarCabang',
-            'selectedProdukId',
-            'selectedProduk',
-            'produk',
-            'mutasis',
-            'idCabang'
-        )));
+        return view('pages.stok-gudang', array_merge($data, [
+            'tab' => $tab,
+            'stok' => $stok,
+            'totalStok' => $totalStok,
+            'stokMinimumCount' => $stokMinimumCount,
+            'kirimanPusat' => $kirimanPusat,
+            'menungguCount' => $menungguCount,
+            'mutasis' => $mutasis,
+            'produk' => $produkList,
+            'selectedProduk' => $selectedProduk,
+            'selectedProdukId' => $selectedProduk ? $selectedProduk->id_produk : 0,
+            'stokAntarCabang' => $stokAntarCabang,
+        ]));
     }
 
     public function konfirmasiTerima(Request $request)
     {
-        // US-03: Hanya Petugas Gudang yang berhak mengonfirmasi penerimaan barang
-        if ($redirect = $this->authorizeRoles(['gudang_cabang'])) return $redirect;
+        return $this->konfirmasiTerimaBarang($request);
+    }
 
-        $data = $request->validate([
-            'no_dokumen_pusat' => 'required|string|max:30',
-            'id_produk' => 'required|integer',
-            'jumlah' => 'required|integer|min:1',
+    public function konfirmasiTerimaBarang(Request $request)
+    {
+        $request->validate([
+            'no_dokumen_pusat' => ['required', 'string', 'max:100'],
+            'id_produk' => ['required', 'integer', 'exists:produk,id_produk'],
+            'jumlah' => ['required', 'integer', 'min:1'],
         ]);
 
-        if (!Produk::where('id_produk', $data['id_produk'])->exists()) {
-            $data['id_produk'] = Produk::value('id_produk') ?? 1;
-        }
-
         $idCabang = $this->currentCabangId();
-        $idKaryawan = $this->currentKaryawanId();
+        $noDok = $request->input('no_dokumen_pusat');
+        $idProduk = (int) $request->input('id_produk');
+        $jumlah = (int) $request->input('jumlah');
 
-        // US-03 Kriteria #5: Dokumen kiriman yang sama tidak bisa dikonfirmasi dua kali
-        $sudahAda = PenerimaanBarang::where('no_dokumen_pusat', $data['no_dokumen_pusat'])
-            ->where('id_cabang', $idCabang)
+        $sudahAda = PenerimaanBarang::where('id_cabang', $idCabang)
+            ->where('no_dokumen_pusat', $noDok)
             ->exists();
 
         if ($sudahAda) {
-            return redirect()->to('/stok?tab=kiriman')->with('error', 'Dokumen kiriman ' . $data['no_dokumen_pusat'] . ' sudah pernah dikonfirmasi sebelumnya.');
+            return redirect('/stok?tab=kiriman')->with('error', 'Dokumen kiriman tersebut sudah pernah dikonfirmasi.');
         }
 
-        DB::transaction(function () use ($data, $idCabang, $idKaryawan) {
-            PenerimaanBarang::create([
-                'no_dokumen_pusat' => $data['no_dokumen_pusat'],
+        $idKaryawan = DB::table('karyawan')
+            ->where('id_cabang', $idCabang)
+            ->where('peran', 'gudang_cabang')
+            ->value('id_karyawan')
+            ?? DB::table('karyawan')->where('id_cabang', $idCabang)->value('id_karyawan')
+            ?? 3;
+
+        DB::transaction(function () use ($idCabang, $idKaryawan, $noDok, $idProduk, $jumlah) {
+            DB::table('penerimaan_barang')->insert([
                 'id_cabang' => $idCabang,
-                'id_produk' => $data['id_produk'],
                 'id_karyawan' => $idKaryawan,
-                'jumlah' => $data['jumlah'],
+                'id_produk' => $idProduk,
+                'no_dokumen_pusat' => $noDok,
+                'jumlah' => $jumlah,
                 'tanggal' => now(),
             ]);
 
-            $stok = Stok::firstOrCreate(
-                ['id_cabang' => $idCabang, 'id_produk' => $data['id_produk']],
-                ['jumlah' => 0, 'batas_minimum' => 3, 'tgl_update' => now()]
-            );
+            if (Schema::hasTable('kiriman_pusat')) {
+                DB::table('kiriman_pusat')
+                    ->where('id_cabang', $idCabang)
+                    ->where('no_dokumen_pusat', $noDok)
+                    ->update(['status' => 'diterima', 'updated_at' => now()]);
+            }
 
-            $stok->increment('jumlah', $data['jumlah']);
-            $stok->update(['tgl_update' => now()]);
+            $stok = Stok::where('id_cabang', $idCabang)
+                ->where('id_produk', $idProduk)
+                ->lockForUpdate()
+                ->first();
 
-            MutasiStok::create([
+            if (!$stok) {
+                $stok = Stok::create([
+                    'id_cabang' => $idCabang,
+                    'id_produk' => $idProduk,
+                    'jumlah' => 0,
+                    'batas_minimum' => 5,
+                ]);
+            }
+
+            $stok->increment('jumlah', $jumlah);
+
+            DB::table('mutasi_stok')->insert([
                 'id_stok' => $stok->id_stok,
                 'id_karyawan' => $idKaryawan,
                 'jenis' => 'masuk',
-                'jumlah' => $data['jumlah'],
+                'jumlah' => $jumlah,
+                'referensi_dokumen' => $noDok,
                 'tanggal' => now(),
-                'referensi_dokumen' => $data['no_dokumen_pusat'],
             ]);
         });
 
-        return redirect()->to('/stok?tab=kiriman')->with('sukses', 'Penerimaan dokumen ' . $data['no_dokumen_pusat'] . ' berhasil dikonfirmasi dan stok diperbarui.');
+        return redirect('/stok?tab=kiriman')->with('sukses', 'Penerimaan barang dikonfirmasi & saldo stok bertambah.');
     }
 
-    // --- 4. PENJUALAN & FAKTUR (US-05 & US-06) ---
+    // =========================================================================
+    // 4. PENJUALAN & FAKTUR
+    // =========================================================================
+
     public function penjualan(Request $request)
     {
-        if ($redirect = $this->authorizeRoles(['admin_cabang', 'sales_cabang', 'manajer_cabang'])) return $redirect;
-
-        $roleKey = session('role_key', 'admin_cabang');
-        // US-05 Kriteria #7: Admin & Manajer hanya dapat melihat daftar faktur
-        $defaultTab = $roleKey === 'sales_cabang' ? 'buat' : 'daftar';
+        $data = $this->sharedViewData();
+        $idCabang = $data['idCabang'];
+        $defaultTab = $data['roleKey'] === 'sales_cabang' ? 'buat' : 'daftar';
         $tab = $request->query('tab', $defaultTab);
-        if ($roleKey !== 'sales_cabang' && $tab === 'buat') {
+
+        if ($data['roleKey'] !== 'sales_cabang' && $tab === 'buat') {
             $tab = 'daftar';
         }
 
-        $idCabang = $this->currentCabangId();
-        $today = now()->toDateString();
-
         $pelanggan = Pelanggan::orderBy('nama')->get();
         $stok = Stok::with('produk')->where('id_cabang', $idCabang)->get();
-        $promo = Promo::where('status', 'aktif')
-            ->whereDate('tgl_mulai', '<=', $today)
-            ->whereDate('tgl_selesai', '>=', $today)
-            ->get();
-        $faktur = Faktur::with(['pelanggan', 'details.produk', 'pembayaran', 'poPengantaran'])
+        $promo = Promo::where('status', 'aktif')->get();
+
+        $faktur = Faktur::with(['pelanggan', 'detailFaktur.produk', 'pembayaran', 'poPengantaran'])
             ->where('id_cabang', $idCabang)
-            ->latest('id_faktur')
+            ->orderByDesc('tanggal')
+            ->orderByDesc('id_faktur')
             ->get();
 
-        return view('pages.penjualan-faktur', array_merge($this->baseViewData(), compact(
-            'tab',
-            'pelanggan',
-            'stok',
-            'promo',
-            'faktur'
-        )));
+        return view('pages.penjualan-faktur', array_merge($data, [
+            'tab' => $tab,
+            'pelanggan' => $pelanggan,
+            'stok' => $stok,
+            'promo' => $promo,
+            'faktur' => $faktur,
+        ]));
     }
 
     public function storeFaktur(Request $request)
     {
-        // US-05 Kriteria #7: Hanya Sales Cabang yang dapat membuat faktur
-        if ($redirect = $this->authorizeRoles(['sales_cabang'])) return $redirect;
-
         $request->validate([
-            'id_pelanggan' => 'required|integer|exists:pelanggan,id_pelanggan',
-            'skema_pembayaran' => 'required|in:sekali_bayar,cicilan',
-            'kode_promo' => 'nullable|string',
-            'items' => 'required|array|min:1',
-            'items.*.id_produk' => 'required|integer|exists:produk,id_produk',
-            'items.*.jumlah' => 'required|integer|min:1',
+            'id_pelanggan' => ['required', 'integer', 'exists:pelanggan,id_pelanggan'],
+            'skema_pembayaran' => ['required', 'in:sekali_bayar,cicilan'],
+            'kode_promo' => ['nullable', 'string', 'max:50'],
+            'items' => ['required', 'array', 'min:1'],
+            'items.*.id_produk' => ['required', 'integer', 'exists:produk,id_produk'],
+            'items.*.jumlah' => ['required', 'integer', 'min:1'],
         ]);
 
         $idCabang = $this->currentCabangId();
-        $idKaryawan = $this->currentKaryawanId();
-        $today = now()->toDateString();
+        $itemsInput = $request->input('items', []);
+
+        // Gabungkan kuantitas jika produk yang sama dipilih lebih dari satu baris
+        $aggregatedItems = [];
+        foreach ($itemsInput as $item) {
+            $idProduk = (int) $item['id_produk'];
+            $qty = (int) $item['jumlah'];
+            $aggregatedItems[$idProduk] = ($aggregatedItems[$idProduk] ?? 0) + $qty;
+        }
+
+        // Validasi awal ketersediaan stok sebelum membuka transaksi
+        foreach ($aggregatedItems as $idProduk => $totalQty) {
+            $stok = Stok::with('produk')
+                ->where('id_cabang', $idCabang)
+                ->where('id_produk', $idProduk)
+                ->first();
+
+            if (!$stok || $stok->jumlah < $totalQty) {
+                $nama = $stok?->produk?->nama_produk ?? 'Produk';
+
+                return back()->withInput()->with('error', "Stok {$nama} tidak mencukupi (tersedia: " . ($stok->jumlah ?? 0) . ').');
+            }
+        }
+
+        $promo = null;
+        $kodePromo = strtoupper(trim((string) $request->input('kode_promo')));
+        if ($kodePromo !== '') {
+            $promo = Promo::where('kode_promo', $kodePromo)
+                ->where('status', 'aktif')
+                ->first();
+        }
+
+        $idKaryawanSales = DB::table('karyawan')
+            ->where('id_cabang', $idCabang)
+            ->where('peran', 'sales_cabang')
+            ->value('id_karyawan')
+            ?? DB::table('karyawan')->where('id_cabang', $idCabang)->value('id_karyawan')
+            ?? 2;
 
         try {
-            $noFaktur = DB::transaction(function () use ($request, $idCabang, $idKaryawan, $today) {
-                $subtotalAll = 0;
+            $noFaktur = DB::transaction(function () use ($idCabang, $idKaryawanSales, $request, $aggregatedItems, $promo) {
+                $subtotal = 0;
                 $preparedItems = [];
 
-                foreach ($request->items as $item) {
-                    $stok = Stok::where('id_cabang', $idCabang)
-                        ->where('id_produk', $item['id_produk'])
+                // Kunci baris stok dengan lockForUpdate() agar aman dari race condition
+                foreach ($aggregatedItems as $idProduk => $qty) {
+                    $stok = Stok::with('produk')
+                        ->where('id_cabang', $idCabang)
+                        ->where('id_produk', $idProduk)
                         ->lockForUpdate()
                         ->first();
 
-                    $produk = Produk::findOrFail($item['id_produk']);
-
-                    if (!$stok || $stok->jumlah < $item['jumlah']) {
-                        throw new \Exception("Stok {$produk->nama_produk} tidak mencukupi (tersedia: " . ($stok->jumlah ?? 0) . ").");
+                    if (!$stok || $stok->jumlah < $qty) {
+                        $nama = $stok?->produk?->nama_produk ?? 'Produk';
+                        throw new \RuntimeException("Stok {$nama} tidak mencukupi (tersedia: " . ($stok->jumlah ?? 0) . ').');
                     }
 
-                    $sub = $produk->harga * $item['jumlah'];
-                    $subtotalAll += $sub;
-                    $preparedItems[] = compact('stok', 'produk', 'sub') + ['jumlah' => (int) $item['jumlah']];
+                    $harga = (float) ($stok->produk->harga ?? 0);
+                    $sub = $harga * $qty;
+                    $subtotal += $sub;
+
+                    $preparedItems[] = [
+                        'stok' => $stok,
+                        'id_produk' => $idProduk,
+                        'jumlah' => $qty,
+                        'harga_satuan' => $harga,
+                        'subtotal' => $sub,
+                    ];
                 }
 
-                $promo = null;
                 $diskon = 0;
-                if ($request->filled('kode_promo')) {
-                    $promo = Promo::where('kode_promo', strtoupper(trim($request->kode_promo)))
-                        ->where('status', 'aktif')
-                        ->whereDate('tgl_mulai', '<=', $today)
-                        ->whereDate('tgl_selesai', '>=', $today)
-                        ->first();
-                    if ($promo) {
-                        $diskon = $promo->jenis_potongan === 'persen'
-                            ? ($subtotalAll * ($promo->nilai / 100))
-                            : min($subtotalAll, $promo->nilai);
+                if ($promo) {
+                    if ($promo->jenis_potongan === 'persen') {
+                        $persen = min(100, max(0, (float) $promo->nilai));
+                        $diskon = $subtotal * ($persen / 100);
+                    } else {
+                        $diskon = min($subtotal, max(0, (float) $promo->nilai));
                     }
                 }
 
-                $totalAkhir = max(0, $subtotalAll - $diskon);
-                $noFaktur = 'INV-' . now()->format('Y') . '-' . str_pad((string) (Faktur::max('id_faktur') + 1), 4, '0', STR_PAD_LEFT);
+                $totalAkhir = max(0, $subtotal - $diskon);
+                $noFaktur = 'FKT-' . now()->format('Ymd') . '-' . strtoupper(Str::random(4));
 
                 $faktur = Faktur::create([
                     'no_faktur' => $noFaktur,
                     'id_cabang' => $idCabang,
-                    'id_pelanggan' => $request->id_pelanggan,
-                    'id_karyawan' => $idKaryawan,
+                    'id_pelanggan' => (int) $request->input('id_pelanggan'),
                     'id_promo' => $promo?->id_promo,
                     'tanggal' => now(),
                     'total' => $totalAkhir,
-                    'skema_pembayaran' => $request->skema_pembayaran,
+                    'skema_pembayaran' => $request->input('skema_pembayaran'),
                     'status' => 'belum_dibayar',
                 ]);
 
                 foreach ($preparedItems as $pi) {
                     DetailFaktur::create([
                         'id_faktur' => $faktur->id_faktur,
-                        'id_produk' => $pi['produk']->id_produk,
+                        'id_produk' => $pi['id_produk'],
                         'jumlah' => $pi['jumlah'],
-                        'harga_satuan' => $pi['produk']->harga,
-                        'subtotal' => $pi['sub'],
+                        'harga_satuan' => $pi['harga_satuan'],
+                        'subtotal' => $pi['subtotal'],
                     ]);
 
                     $pi['stok']->decrement('jumlah', $pi['jumlah']);
-                    $pi['stok']->update(['tgl_update' => now()]);
 
-                    MutasiStok::create([
+                    DB::table('mutasi_stok')->insert([
                         'id_stok' => $pi['stok']->id_stok,
-                        'id_karyawan' => $idKaryawan,
+                        'id_karyawan' => $idKaryawanSales,
                         'jenis' => 'keluar',
                         'jumlah' => $pi['jumlah'],
-                        'tanggal' => now(),
                         'referensi_dokumen' => $noFaktur,
+                        'tanggal' => now(),
                     ]);
                 }
 
-                POPengantaran::create([
+                PoPengantaran::create([
                     'id_faktur' => $faktur->id_faktur,
-                    'tanggal' => now()->toDateString(),
-                    'status' => 'baru',
+                    'no_po' => 'PO-' . now()->format('Ymd') . '-' . strtoupper(Str::random(4)),
+                    'status' => 'draf',
+                    'tanggal' => now(),
                 ]);
 
                 return $noFaktur;
             });
-
-            return redirect('/penjualan?tab=daftar')->with('sukses', "Faktur {$noFaktur} berhasil disimpan.");
-        } catch (\Throwable $e) {
-            return redirect('/penjualan?tab=buat')->with('error', $e->getMessage());
+        } catch (\RuntimeException $e) {
+            return back()->withInput()->with('error', $e->getMessage());
         }
+
+        return redirect('/penjualan?tab=daftar')->with('sukses', "Faktur {$noFaktur} & draf PO pengantaran berhasil dibuat, stok otomatis terpotong.");
     }
 
     public function storePembayaran(Request $request)
     {
-        // US-06 Kriteria #5: Hanya Sales Cabang yang dapat mencatat pembayaran (Admin & Manajer hanya melihat)
-        if ($redirect = $this->authorizeRoles(['sales_cabang'])) return $redirect;
-
         $request->validate([
-            'id_faktur' => 'required|integer|exists:faktur,id_faktur',
-            'metode' => 'required|in:tunai,debit,transfer,cicilan',
-            'jumlah' => 'required|numeric|min:1',
+            'id_faktur' => ['required', 'integer', 'exists:faktur,id_faktur'],
+            'metode' => ['required', 'in:tunai,transfer,debit,kredit'],
+            'jumlah' => ['required', 'numeric', 'min:1'],
         ]);
 
-        $idKaryawan = $this->currentKaryawanId();
+        $idCabang = $this->currentCabangId();
+        $faktur = Faktur::with('pembayaran')
+            ->where('id_cabang', $idCabang)
+            ->findOrFail((int) $request->input('id_faktur'));
 
-        try {
-            DB::transaction(function () use ($request, $idKaryawan) {
-                $faktur = Faktur::lockForUpdate()->findOrFail($request->id_faktur);
-                $sudahDibayar = Pembayaran::where('id_faktur', $faktur->id_faktur)->sum('jumlah');
-                $sisa = $faktur->total - $sudahDibayar;
+        $sudahDibayar = (float) $faktur->pembayaran->sum('jumlah');
+        $sisa = max(0, (float) $faktur->total - $sudahDibayar);
+        $bayar = min($sisa, (float) $request->input('jumlah'));
 
-                if ($request->jumlah > $sisa) {
-                    throw new \Exception('Nominal pembayaran melebihi sisa tagihan (Rp ' . number_format($sisa, 0, ',', '.') . ').');
-                }
-
-                if ($faktur->skema_pembayaran === 'sekali_bayar' && (float) $request->jumlah < (float) $sisa) {
-                    throw new \Exception('Faktur sekali bayar harus dilunasi penuh.');
-                }
-
-                Pembayaran::create([
-                    'id_faktur' => $faktur->id_faktur,
-                    'metode' => $request->metode,
-                    'jumlah' => $request->jumlah,
-                    'tanggal' => now(),
-                    'status_verifikasi_sales' => true,
-                    'status_cek_pusat' => false,
-                ]);
-
-                KasTransaksi::create([
-                    'id_cabang' => $faktur->id_cabang,
-                    'id_karyawan' => $idKaryawan,
-                    'id_faktur' => $faktur->id_faktur,
-                    'tanggal' => now(),
-                    'jenis' => 'masuk',
-                    'jumlah' => $request->jumlah,
-                    'keterangan' => 'Pembayaran faktur ' . $faktur->no_faktur,
-                ]);
-
-                $totalBaru = $sudahDibayar + $request->jumlah;
-                $faktur->update([
-                    'status' => $totalBaru >= $faktur->total ? 'lunas' : 'dibayar_sebagian',
-                ]);
-            });
-
-            return redirect('/penjualan?tab=daftar')->with('sukses', 'Pembayaran berhasil dicatat dan Kas Masuk otomatis bertambah.');
-        } catch (\Throwable $e) {
-            return redirect('/penjualan?tab=daftar')->with('error', $e->getMessage());
+        if ($bayar <= 0) {
+            return redirect('/penjualan?tab=daftar')->with('error', 'Faktur ini sudah lunas.');
         }
+
+        DB::transaction(function () use ($faktur, $idCabang, $request, $bayar, $sudahDibayar) {
+            Pembayaran::create([
+                'id_faktur' => $faktur->id_faktur,
+                'metode' => $request->input('metode'),
+                'jumlah' => $bayar,
+                'tanggal' => now(),
+                'status_cek_pusat' => false,
+                'tgl_cek_pusat' => null,
+            ]);
+
+            Kas::create([
+                'id_cabang' => $idCabang,
+                'jenis' => 'masuk',
+                'jumlah' => $bayar,
+                'keterangan' => 'Pembayaran faktur ' . $faktur->no_faktur . ' (' . strtoupper($request->input('metode')) . ')',
+                'tanggal' => now(),
+            ]);
+
+            $totalTerbayar = $sudahDibayar + $bayar;
+            $faktur->update([
+                'status' => $totalTerbayar >= (float) $faktur->total ? 'lunas' : 'dibayar_sebagian',
+            ]);
+        });
+
+        return redirect('/penjualan?tab=daftar')->with('sukses', 'Pembayaran dicatat & Kas Masuk bertambah otomatis.');
     }
 
-    // --- 5. BUKU KAS & LAPORAN (US-07) ---
+    // =========================================================================
+    // 5. BUKU KAS & LAPORAN HARIAN
+    // =========================================================================
+
     public function keuangan(Request $request)
     {
-        if ($redirect = $this->authorizeRoles(['admin_cabang', 'manajer_cabang'])) return $redirect;
-
+        $data = $this->sharedViewData();
+        $idCabang = $data['idCabang'];
         $tab = $request->query('tab', 'kas');
         $sub = $request->query('sub', 'penjualan');
-        $idCabang = $this->currentCabangId();
         $today = now()->toDateString();
 
-        $kasList = KasTransaksi::where('id_cabang', $idCabang)->latest('id_kas')->get();
-        $kasMasukHariIni = KasTransaksi::where('id_cabang', $idCabang)->whereDate('tanggal', $today)->where('jenis', 'masuk')->sum('jumlah');
-        $kasKeluarHariIni = KasTransaksi::where('id_cabang', $idCabang)->whereDate('tanggal', $today)->where('jenis', 'keluar')->sum('jumlah');
-        $setoranHariIni = KasTransaksi::where('id_cabang', $idCabang)->whereDate('tanggal', $today)->where('jenis', 'setoran')->sum('jumlah');
-        $saldoKasHariIni = $kasMasukHariIni - ($kasKeluarHariIni + $setoranHariIni);
+        $kasList = Kas::where('id_cabang', $idCabang)
+            ->orderByDesc('tanggal')
+            ->orderByDesc('id_kas')
+            ->get();
 
-        $lapPenjualan = Faktur::with('pelanggan')->where('id_cabang', $idCabang)->whereDate('tanggal', $today)->get();
-        $lapStok = Stok::with('produk')->where('id_cabang', $idCabang)->get();
-        $lapKasMasuk = KasTransaksi::where('id_cabang', $idCabang)->whereDate('tanggal', $today)->where('jenis', 'masuk')->get();
-        $lapKasKeluar = KasTransaksi::where('id_cabang', $idCabang)->whereDate('tanggal', $today)->whereIn('jenis', ['keluar', 'setoran'])->get();
-
-        $statusLaporan = LaporanHarian::where('id_cabang', $idCabang)
+        $kasMasukHariIni = (float) Kas::where('id_cabang', $idCabang)
             ->whereDate('tanggal', $today)
-            ->pluck('status_kirim', 'jenis_laporan')
-            ->toArray();
+            ->where('jenis', 'masuk')
+            ->sum('jumlah');
 
-        return view('pages.kas-laporan', array_merge($this->baseViewData(), compact(
-            'tab',
-            'sub',
-            'kasList',
-            'kasMasukHariIni',
-            'kasKeluarHariIni',
-            'setoranHariIni',
-            'saldoKasHariIni',
-            'lapPenjualan',
-            'lapStok',
-            'lapKasMasuk',
-            'lapKasKeluar',
-            'statusLaporan'
-        )));
+        $kasKeluarHariIni = (float) Kas::where('id_cabang', $idCabang)
+            ->whereDate('tanggal', $today)
+            ->where('jenis', 'keluar')
+            ->sum('jumlah');
+
+        $setoranHariIni = (float) Kas::where('id_cabang', $idCabang)
+            ->whereDate('tanggal', $today)
+            ->where('jenis', 'setoran')
+            ->sum('jumlah');
+
+        $saldoKasHariIni = $kasMasukHariIni - $kasKeluarHariIni - $setoranHariIni;
+
+        $lapPenjualan = Faktur::with('pelanggan')
+            ->where('id_cabang', $idCabang)
+            ->whereDate('tanggal', $today)
+            ->orderByDesc('id_faktur')
+            ->get();
+
+        $lapStok = Stok::with('produk')
+            ->where('id_cabang', $idCabang)
+            ->get();
+
+        $lapKasMasuk = Kas::where('id_cabang', $idCabang)
+            ->whereDate('tanggal', $today)
+            ->where('jenis', 'masuk')
+            ->get();
+
+        $lapKasKeluar = Kas::where('id_cabang', $idCabang)
+            ->whereDate('tanggal', $today)
+            ->whereIn('jenis', ['keluar', 'setoran'])
+            ->get();
+
+        $statusLaporan = [];
+        if (Schema::hasTable('laporan_harian')) {
+            $statusLaporan = DB::table('laporan_harian')
+                ->where('id_cabang', $idCabang)
+                ->whereDate('tanggal', $today)
+                ->pluck('status_kirim', 'jenis_laporan')
+                ->toArray();
+        }
+
+        return view('pages.kas-laporan', array_merge($data, [
+            'tab' => $tab,
+            'sub' => $sub,
+            'kasList' => $kasList,
+            'kasMasukHariIni' => $kasMasukHariIni,
+            'kasKeluarHariIni' => $kasKeluarHariIni,
+            'setoranHariIni' => $setoranHariIni,
+            'saldoKasHariIni' => $saldoKasHariIni,
+            'lapPenjualan' => $lapPenjualan,
+            'lapStok' => $lapStok,
+            'lapKasMasuk' => $lapKasMasuk,
+            'lapKasKeluar' => $lapKasKeluar,
+            'statusLaporan' => $statusLaporan,
+        ]));
     }
 
     public function storeKas(Request $request)
     {
-        // US-07 Kriteria #1: Hanya Admin Cabang yang dapat mencatat kas keluar/setoran
-        if ($redirect = $this->authorizeRoles(['admin_cabang'])) return $redirect;
-
-        $data = $request->validate([
-            'jenis' => 'required|in:keluar,setoran',
-            'jumlah' => 'required|numeric|min:1',
-            'keterangan' => 'required|string|max:255',
+        $request->validate([
+            'jenis' => ['required', 'in:keluar,setoran'],
+            'jumlah' => ['required', 'numeric', 'min:1'],
+            'keterangan' => ['required', 'string', 'max:255'],
         ]);
 
-        $idCabang = $this->currentCabangId();
-        $idKaryawan = $this->currentKaryawanId();
-
-        KasTransaksi::create([
-            'id_cabang' => $idCabang,
-            'id_karyawan' => $idKaryawan,
+        Kas::create([
+            'id_cabang' => $this->currentCabangId(),
+            'jenis' => $request->input('jenis'),
+            'jumlah' => (float) $request->input('jumlah'),
+            'keterangan' => $request->input('keterangan'),
             'tanggal' => now(),
-            'jenis' => $data['jenis'],
-            'jumlah' => $data['jumlah'],
-            'keterangan' => $data['keterangan'],
         ]);
 
         return redirect('/keuangan?tab=kas')->with('sukses', 'Transaksi kas berhasil dicatat.');
     }
 
-    public function kirimLaporanHarian()
+    public function kirimKePusat()
     {
-        if ($redirect = $this->authorizeRoles(['admin_cabang'])) return $redirect;
-
         $idCabang = $this->currentCabangId();
-        $idKaryawan = $this->currentKaryawanId();
         $today = now()->toDateString();
 
-        if (session('simulasi_putus', false)) {
-            return redirect('/keuangan?tab=kirim')->with('error', 'Simulasi koneksi putus aktif: pengiriman laporan ditunda.');
+        if (!session('pusat_online', true)) {
+            return redirect('/keuangan?tab=kirim')->with('error', 'Koneksi ke Kantor Pusat sedang terputus. Pulihkan koneksi di menu Integrasi Pusat.');
         }
 
-        $jenisList = ['penjualan', 'stok', 'kas_masuk', 'kas_keluar'];
-        foreach ($jenisList as $jenis) {
-            $lap = LaporanHarian::firstOrCreate(
-                ['id_cabang' => $idCabang, 'tanggal' => $today, 'jenis_laporan' => $jenis],
-                ['id_karyawan' => $idKaryawan, 'status_kirim' => 'belum_kirim']
-            );
-            $lap->update(['status_kirim' => 'terkirim', 'tgl_kirim' => now()]);
+        $totalPenjualan = (float) Faktur::where('id_cabang', $idCabang)->whereDate('tanggal', $today)->sum('total');
+        $totalStok = (int) Stok::where('id_cabang', $idCabang)->sum('jumlah');
+        $totalMasuk = (float) Kas::where('id_cabang', $idCabang)->whereDate('tanggal', $today)->where('jenis', 'masuk')->sum('jumlah');
+        $totalKeluar = (float) Kas::where('id_cabang', $idCabang)->whereDate('tanggal', $today)->whereIn('jenis', ['keluar', 'setoran'])->sum('jumlah');
+
+        $payloads = [
+            'penjualan' => ['total_penjualan' => $totalPenjualan],
+            'stok' => ['total_unit_stok' => $totalStok],
+            'kas_masuk' => ['total_kas_masuk' => $totalMasuk],
+            'kas_keluar' => ['total_kas_keluar' => $totalKeluar],
+        ];
+
+        if (Schema::hasTable('laporan_harian')) {
+            foreach ($payloads as $jenis => $isi) {
+                DB::table('laporan_harian')->updateOrInsert(
+                    [
+                        'id_cabang' => $idCabang,
+                        'tanggal' => $today,
+                        'jenis_laporan' => $jenis,
+                    ],
+                    [
+                        'ringkasan_json' => json_encode($isi),
+                        'status_kirim' => 'terkirim',
+                        'waktu_kirim' => now(),
+                        'updated_at' => now(),
+                        'created_at' => now(),
+                    ]
+                );
+            }
         }
 
-        return redirect('/keuangan?tab=kirim')->with('sukses', '4/4 laporan harian berhasil disusun dan dikirim ke kantor pusat.');
+        $this->appendIntegrasiLog('Laporan Harian', '4 laporan harian cabang berhasil dikirim ke Kantor Pusat', 'Berhasil');
+
+        return redirect('/keuangan?tab=kirim')->with('sukses', 'Empat laporan harian berhasil disusun dan dikirim ke Kantor Pusat.');
     }
 
-    // --- 6. INTEGRASI PUSAT ---
+    // =========================================================================
+    // 6. INTEGRASI PUSAT
+    // =========================================================================
+
     public function integrasi()
     {
-        if ($redirect = $this->authorizeRoles(['admin_cabang'])) return $redirect;
-
-        $simulasiPutus = (bool) session('simulasi_putus', false);
-        $pusatOnline = !$simulasiPutus;
-
+        $data = $this->sharedViewData();
+        $pusatOnline = (bool) session('pusat_online', true);
         $logs = session('integrasi_logs', [
-            ['waktu' => now()->format('H:i'), 'endpoint' => 'Sinkronisasi Produk', 'keterangan' => 'Pembaruan katalog produk pusat', 'status' => 200],
-            ['waktu' => now()->format('H:i'), 'endpoint' => 'Sinkronisasi Promo', 'keterangan' => 'Pembaruan daftar promo pusat', 'status' => 200],
+            [
+                'waktu' => now()->subMinutes(14)->format('H:i'),
+                'endpoint' => 'Katalog Produk',
+                'keterangan' => 'Sinkronisasi data katalog produk dari Kantor Pusat',
+                'status' => 'Berhasil',
+            ],
+            [
+                'waktu' => now()->subMinutes(12)->format('H:i'),
+                'endpoint' => 'Daftar Promo',
+                'keterangan' => 'Sinkronisasi daftar promo aktif dari Kantor Pusat',
+                'status' => 'Berhasil',
+            ],
         ]);
 
-        return view('pages.integrasi-pusat', array_merge($this->baseViewData(), compact('pusatOnline', 'simulasiPutus', 'logs')));
+        return view('pages.integrasi-pusat', array_merge($data, [
+            'pusatOnline' => $pusatOnline,
+            'logs' => $logs,
+        ]));
     }
 
     public function toggleKoneksi()
     {
-        if ($redirect = $this->authorizeRoles(['admin_cabang'])) return $redirect;
+        return $this->toggleIntegrasi();
+    }
 
-        $current = (bool) session('simulasi_putus', false);
-        session(['simulasi_putus' => !$current]);
-        return redirect('/integrasi');
+    public function toggleIntegrasi()
+    {
+        $next = !session('pusat_online', true);
+        session(['pusat_online' => $next]);
+
+        $msg = $next
+            ? 'Koneksi ke Kantor Pusat berhasil dipulihkan.'
+            : 'Simulasi koneksi ke Kantor Pusat terputus diaktifkan.';
+
+        return redirect('/integrasi')->with('sukses', $msg);
     }
 
     public function syncPusat(string $tipe)
     {
-        if ($redirect = $this->authorizeRoles(['admin_cabang'])) return $redirect;
-
-        if (session('simulasi_putus', false)) {
-            return redirect('/integrasi')->with('error', 'Simulasi koneksi terputus aktif: sinkronisasi ditunda.');
-        }
-
-        $logs = session('integrasi_logs', []);
-        if ($tipe === 'produk') {
-            array_unshift($logs, ['waktu' => now()->format('H:i'), 'endpoint' => 'Sinkronisasi Produk', 'keterangan' => 'Pembaruan katalog produk pusat', 'status' => 200]);
-        } elseif ($tipe === 'promo') {
-            array_unshift($logs, ['waktu' => now()->format('H:i'), 'endpoint' => 'Sinkronisasi Promo', 'keterangan' => 'Pembaruan daftar promo pusat', 'status' => 200]);
-        }
-
-        session(['integrasi_logs' => array_slice($logs, 0, 6)]);
-        return redirect('/integrasi')->with('sukses', 'Sinkronisasi data referensi dari kantor pusat berhasil (HTTP 200).');
+        return $this->syncMaster($tipe);
     }
 
-    // --- 7. SISTEM PUSAT TIRUAN (US-08) ---
+    public function syncMaster(string $jenis)
+    {
+        if (!session('pusat_online', true)) {
+            return redirect('/integrasi')->with('error', 'Sinkronisasi gagal: koneksi ke Kantor Pusat sedang terputus.');
+        }
+
+        if ($jenis === 'produk') {
+            $this->appendIntegrasiLog('Katalog Produk', 'Data katalog produk terbaru berhasil disinkronkan', 'Berhasil');
+
+            return redirect('/integrasi')->with('sukses', 'Katalog produk berhasil disinkronkan dari Kantor Pusat.');
+        }
+
+        $this->appendIntegrasiLog('Daftar Promo', 'Data promo aktif terbaru berhasil disinkronkan', 'Berhasil');
+
+        return redirect('/integrasi')->with('sukses', 'Daftar promo aktif berhasil disinkronkan dari Kantor Pusat.');
+    }
+
+    private function appendIntegrasiLog(string $endpoint, string $keterangan, string $status): void
+    {
+        $logs = session('integrasi_logs', []);
+        array_unshift($logs, [
+            'waktu' => now()->format('H:i'),
+            'endpoint' => $endpoint,
+            'keterangan' => $keterangan,
+            'status' => $status,
+        ]);
+        session(['integrasi_logs' => array_slice($logs, 0, 10)]);
+    }
+
+    // =========================================================================
+    // 7. HALAMAN PANTAU KANTOR PUSAT
+    // =========================================================================
+
     public function pusat()
     {
-        if ($redirect = $this->authorizeRoles(['admin_pusat'])) return $redirect;
+        return $this->pantauPusat();
+    }
+    
+    public function pantauPusat()
+    {
+        $data = $this->sharedViewData();
 
-        $pembayaran = Pembayaran::with('faktur.cabang')
-            ->where('status_verifikasi_sales', true)
-            ->latest('id_bayar')
+        $pembayaran = Pembayaran::with(['faktur.cabang', 'faktur.pelanggan'])
+            ->orderByDesc('id_bayar')
             ->get();
 
-        $cabang = Cabang::all();
-        $today = now()->toDateString();
-
-        $rekapLaporan = $cabang->map(function ($c) use ($today) {
-            $count = LaporanHarian::where('id_cabang', $c->id_cabang)
-                ->whereDate('tanggal', $today)
-                ->where('status_kirim', 'terkirim')
-                ->count();
-            return [
-                'nama_cabang' => $c->nama_cabang,
-                'diterima' => $count,
-            ];
-        });
-
         $produk = Produk::orderBy('kode_produk')->get();
-        $kirimanBaru = session('pusat_kiriman_baru', []);
 
-        return view('pages.pantau-pusat', array_merge($this->baseViewData(), compact(
-            'pembayaran',
-            'cabang',
-            'rekapLaporan',
-            'produk',
-            'kirimanBaru'
-        )));
+        return view('pages.pantau-pusat', array_merge($data, [
+            'pembayaran' => $pembayaran,
+            'cabang' => $data['cabangs'],
+            'produk' => $produk,
+        ]));
     }
 
-    public function tandaiDicekPusat(int $idBayar)
+    public function cekPembayaranPusat(int $idBayar)
     {
-        if ($redirect = $this->authorizeRoles(['admin_pusat'])) return $redirect;
-
         $bayar = Pembayaran::findOrFail($idBayar);
         $bayar->update([
             'status_cek_pusat' => true,
             'tgl_cek_pusat' => now(),
         ]);
 
-        return redirect('/pusat')->with('sukses', 'Status pembayaran diperbarui menjadi Sudah dicek pusat.');
+        return redirect('/pusat')->with('sukses', 'Status pembayaran berhasil diverifikasi oleh Kantor Pusat.');
     }
 
-    public function pusatKirimBarang(Request $request)
+    public function kirimBarangPusat(Request $request)
     {
-        if ($redirect = $this->authorizeRoles(['admin_pusat'])) return $redirect;
-
-        $data = $request->validate([
-            'id_cabang' => 'required|integer|exists:cabang,id_cabang',
-            'id_produk' => 'required|integer|exists:produk,id_produk',
-            'jumlah' => 'required|integer|min:1',
+        $request->validate([
+            'id_cabang' => ['required', 'integer', 'exists:cabang,id_cabang'],
+            'id_produk' => ['required', 'integer', 'exists:produk,id_produk'],
+            'jumlah' => ['required', 'integer', 'min:1'],
         ]);
 
-        $cabang = Cabang::find($data['id_cabang']);
-        $produk = Produk::find($data['id_produk']);
-        $noDok = 'KRM-' . rand(1000, 9999);
+        $noDok = 'DOK-PST-' . now()->format('Y') . '-' . rand(100, 999);
 
-        $list = session('pusat_kiriman_baru', []);
-        array_unshift($list, [
-            'no_dokumen' => $noDok,
-            'id_cabang' => (int) $data['id_cabang'],
-            'id_produk' => (int) $data['id_produk'],
-            'cabang' => $cabang->nama_cabang,
-            'produk' => $produk->nama_produk,
-            'jumlah' => (int) $data['jumlah'],
-            'waktu' => now()->format('d M Y'),
-        ]);
-        session(['pusat_kiriman_baru' => $list]);
+        if (Schema::hasTable('kiriman_pusat')) {
+            DB::table('kiriman_pusat')->insert([
+                'no_dokumen_pusat' => $noDok,
+                'id_cabang' => (int) $request->input('id_cabang'),
+                'id_produk' => (int) $request->input('id_produk'),
+                'jumlah' => (int) $request->input('jumlah'),
+                'tanggal_kirim' => now(),
+                'status' => 'dikirim',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
 
-        return redirect('/pusat')->with('sukses', "Dokumen kiriman {$noDok} ({$produk->nama_produk} x {$data['jumlah']}) dibuat untuk {$cabang->nama_cabang}.");
+        return redirect('/pusat')->with('sukses', 'Dokumen kiriman pusat ' . $noDok . ' berhasil dibuat.');
     }
 }

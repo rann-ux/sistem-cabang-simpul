@@ -17,7 +17,7 @@ class CabangController extends Controller
         ]);
     }
 
-    public function show($id)
+    public function show(int $id)
     {
         $cabang = Cabang::findOrFail($id);
 
@@ -43,7 +43,7 @@ class CabangController extends Controller
         ], 201);
     }
 
-    public function update(Request $request, $id)
+    public function update(Request $request, int $id)
     {
         $cabang = Cabang::findOrFail($id);
 
@@ -61,7 +61,7 @@ class CabangController extends Controller
         ]);
     }
 
-    public function destroy($id)
+    public function destroy(int $id)
     {
         $cabang = Cabang::findOrFail($id);
 

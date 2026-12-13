@@ -1,4 +1,4 @@
-{{-- Modal Keluar Akun (FigCraft 5216) --}}
+{{-- Modal Keluar Akun --}}
 <div id="modalLogout" class="modal-backdrop hidden" onclick="if(event.target===this) closeModal('modalLogout')">
     <div class="modal-card modal-card-sm" style="padding: 26px 24px 22px; text-align: center;">
         <div style="width: 44px; height: 44px; border-radius: 10px; background: #FFF0F0; color: #D34E58; display: inline-flex; align-items: center; justify-content: center; margin-bottom: 14px;">
@@ -15,13 +15,13 @@
     </div>
 </div>
 
-{{-- Modal Tambah Pelanggan (B13) --}}
+{{-- Modal Tambah Pelanggan --}}
 <div id="modalPelanggan" class="modal-backdrop hidden" onclick="if(event.target===this) closeModal('modalPelanggan')">
     <div class="modal-card">
         <div style="padding: 18px 22px; border-bottom: 1px solid #F1F1F4; display: flex; align-items: center; justify-content: space-between;">
             <div>
                 <div style="font-size: 15px; font-weight: 700; color: #18181B;">Tambah Pelanggan Baru</div>
-                <div style="font-size: 11.5px; color: #71717A;">Pelanggan showroom yang dikelola cabang (B13).</div>
+                <div style="font-size: 11.5px; color: #71717A;">Pelanggan showroom yang dikelola cabang.</div>
             </div>
             <button type="button" onclick="closeModal('modalPelanggan')" style="color: #71717A; font-size: 18px;">&times;</button>
         </div>
@@ -46,13 +46,13 @@
     </div>
 </div>
 
-{{-- Modal Catat Pembayaran Faktur (B3) --}}
+{{-- Modal Catat Pembayaran Faktur --}}
 <div id="modalBayar" class="modal-backdrop hidden" onclick="if(event.target===this) closeModal('modalBayar')">
     <div class="modal-card">
         <div style="padding: 18px 22px; border-bottom: 1px solid #F1F1F4; display: flex; align-items: center; justify-content: space-between;">
             <div>
                 <div style="font-size: 15px; font-weight: 700; color: #18181B;">Catat Pembayaran Faktur</div>
-                <div id="bayarfakturub" style="font-size: 11.5px; color: #71717A;">Pembayaran cicilan diperbolehkan; otomatis membentuk Kas Masuk (B3, B9).</div>
+                <div id="bayarfakturub" style="font-size: 11.5px; color: #71717A;">Pembayaran cicilan diperbolehkan; otomatis membentuk Kas Masuk.</div>
             </div>
             <button type="button" onclick="closeModal('modalBayar')" style="color: #71717A; font-size: 18px;">&times;</button>
         </div>
@@ -61,7 +61,7 @@
             <div style="background: #F8F9FA; border: 1px solid #E4E4E7; border-radius: 8px; padding: 12px; display: flex; justify-content: space-between; font-size: 12px;">
                 <div>
                     <div style="color:#71717A;">Sisa Tagihan</div>
-                    <div id="bayarSisaLabel" class="font-heading" style="font-size: 16px; font-weight: 800; color: #18181B;">Rp 0</div>
+                    <div id="bayarSisaLabel" class="font-heading" style="font-size: 16px; font-weight: 800; color: #18181B;">Rp0</div>
                 </div>
                 <div style="text-align:right;">
                     <div style="color:#71717A;">Pelanggan</div>
@@ -101,7 +101,7 @@
         <div style="padding: 18px 22px; border-bottom: 1px solid #F1F1F4; display: flex; align-items: center; justify-content: space-between;">
             <div>
                 <div id="detailFakturTitle" style="font-size: 15px; font-weight: 700; color: #18181B;">Detail Faktur</div>
-                <div id="detailFakturMeta" style="font-size: 11.5px; color: #71717A;">Rincian item, draf PO pengantaran otomatis (B6), dan status verifikasi.</div>
+                <div id="detailFakturMeta" style="font-size: 11.5px; color: #71717A;">Rincian item, draf PO pengantaran otomatis, dan status verifikasi.</div>
             </div>
             <button type="button" onclick="closeModal('modalDetailFaktur')" style="color: #71717A; font-size: 18px;">&times;</button>
         </div>
@@ -109,13 +109,13 @@
     </div>
 </div>
 
-{{-- Modal Catat Kas (B9) --}}
+{{-- Modal Catat Kas --}}
 <div id="modalCatatKas" class="modal-backdrop hidden" onclick="if(event.target===this) closeModal('modalCatatKas')">
     <div class="modal-card">
         <div style="padding: 18px 22px; border-bottom: 1px solid #F1F1F4; display: flex; align-items: center; justify-content: space-between;">
             <div>
                 <div style="font-size: 15px; font-weight: 700; color: #18181B;">Catat Transaksi Kas</div>
-                <div style="font-size: 11.5px; color: #71717A;">Catat kas keluar operasional atau setoran ke kantor pusat (B9).</div>
+                <div style="font-size: 11.5px; color: #71717A;">Catat kas keluar operasional atau setoran ke kantor pusat.</div>
             </div>
             <button type="button" onclick="closeModal('modalCatatKas')" style="color: #71717A; font-size: 18px;">&times;</button>
         </div>
@@ -154,7 +154,7 @@
         <div style="padding: 20px 22px; font-size: 12.5px; color: #52525B; line-height: 1.6;">
             <p style="margin-bottom: 10px;"><strong>Hak Akses Peran Operasional SIMPUL:</strong></p>
             <ul style="padding-left: 18px; margin-bottom: 14px; display: flex; flex-direction: column; gap: 5px;">
-                <li><strong>Admin Cabang (<code>admin.cabang</code>):</strong> Kelola pelanggan, stok, penjualan, buku kas, dan kirim 4 laporan harian ke pusat.</li>
+                <li><strong>Admin Cabang (<code>admin.jambi</code>):</strong> Kelola pelanggan, stok, penjualan, buku kas, dan kirim 4 laporan harian ke pusat.</li>
                 <li><strong>Sales Cabang (<code>sales.jambi</code>):</strong> Buat faktur penjualan, catat pembayaran pelanggan, dan cek katalog serta stok cabang.</li>
                 <li><strong>Petugas Gudang (<code>gudang.jambi</code>):</strong> Konfirmasi penerimaan barang dari pusat, cek stok antarcabang, dan pantau mutasi stok.</li>
                 <li><strong>Manajer Cabang (<code>manajer.jambi</code>):</strong> Pantau kinerja operasional, stok, penjualan, arus kas, dan laporan harian cabang.</li>
@@ -167,4 +167,3 @@
         </div>
     </div>
 </div>
-
