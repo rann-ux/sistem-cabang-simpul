@@ -8,19 +8,34 @@ use App\Models\Pembayaran;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Illuminate\Http\JsonResponse;
 
 class PembayaranController extends Controller
 {
-    public function store(Request $request, $id)
+    public function index(Request $request): JsonResponse
+    {
+        $query = Pembayaran::with('faktur.pelanggan')->orderByDesc('id_bayar');
+
+        $idCabang = $request->attributes->get('id_cabang') ?? $request->query('id_cabang');
+        if ($idCabang !== null) {
+            $query->whereHas('faktur', fn ($q) => $q->where('id_cabang', (int) $idCabang));
+        }
+
+        return response()->json([
+            'message' => 'Daftar pembayaran berhasil diambil.',
+            'data' => $query->get(),
+        ], 200);
+    }
+
+    public function store(Request $request, int $id)
     {
         $validated = $request->validate([
-            'metode' => 'required|in:tunai,debit,transfer',
+            'metode' => 'required|in:tunai,debit,transfer,cicilan',
             'jumlah' => 'required|numeric|gt:0',
             'tanggal' => 'sometimes|date',
         ]);
 
         $pembayaran = DB::transaction(function () use ($validated, $id) {
-
             $faktur = Faktur::where('id_faktur', $id)
                 ->lockForUpdate()
                 ->firstOrFail();
@@ -73,10 +88,9 @@ class PembayaranController extends Controller
         ], 201);
     }
 
-public function verifySales($id)
+    public function verifySales(int $id)
     {
         $txResult = DB::transaction(function () use ($id) {
-
             $pembayaran = Pembayaran::where('id_bayar', $id)
                 ->lockForUpdate()
                 ->firstOrFail();
@@ -91,15 +105,11 @@ public function verifySales($id)
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            $totalTerverifikasi = (float) Pembayaran::where(
-                'id_faktur',
-                $faktur->id_faktur
-            )
+            $totalTerverifikasi = (float) Pembayaran::where('id_faktur', $faktur->id_faktur)
                 ->where('status_verifikasi_sales', true)
                 ->sum('jumlah');
 
-            $totalSetelahVerifikasi = $totalTerverifikasi
-                + (float) $pembayaran->jumlah;
+            $totalSetelahVerifikasi = $totalTerverifikasi + (float) $pembayaran->jumlah;
 
             if ($totalSetelahVerifikasi > (float) $faktur->total) {
                 throw ValidationException::withMessages([
@@ -111,7 +121,6 @@ public function verifySales($id)
                 'status_verifikasi_sales' => true,
             ]);
 
-            // Perbarui status faktur
             if ($totalSetelahVerifikasi >= (float) $faktur->total) {
                 $faktur->status = 'lunas';
             } elseif ($totalSetelahVerifikasi > 0) {
@@ -122,7 +131,6 @@ public function verifySales($id)
 
             $faktur->save();
 
-            // Catat kas masuk otomatis dan simpan ke variabel
             $kasMasuk = \App\Models\KasTransaksi::create([
                 'id_cabang' => $faktur->id_cabang,
                 'id_karyawan' => $faktur->id_karyawan,
@@ -146,7 +154,6 @@ public function verifySales($id)
             'pesan' => 'Kas masuk berhasil dikirim ke sistem pusat.',
         ];
 
-        // Jalankan setelah transaksi lokal selesai; tangkap exception agar transaksi lokal tetap sukses
         try {
             app(\App\Services\IntegrasiPusatService::class)->kirimKas([
                 'id_kas' => $kasMasuk->id_kas,
@@ -173,38 +180,27 @@ public function verifySales($id)
         ]);
     }
 
-    public function cekPusat($id)
+    // A9: Dipanggil Sistem Pusat via M7 untuk menandai pembayaran sudah dicek pusat
+    public function cekPusat(int $id): JsonResponse
     {
-        $pembayaran = DB::transaction(function () use ($id) {
+        $pembayaran = Pembayaran::find($id);
 
-            $pembayaran = Pembayaran::where('id_bayar', $id)
-                ->lockForUpdate()
-                ->firstOrFail();
+        if (!$pembayaran) {
+            return response()->json([
+                'message' => 'Data pembayaran tidak ditemukan.',
+            ], 404);
+        }
 
-            if (!$pembayaran->status_verifikasi_sales) {
-                throw ValidationException::withMessages([
-                    'id_bayar' => 'Pembayaran belum diverifikasi oleh sales.',
-                ]);
-            }
-
-            if ($pembayaran->status_cek_pusat) {
-                throw ValidationException::withMessages([
-                    'id_bayar' => 'Pembayaran sudah diperiksa oleh sistem pusat.',
-                ]);
-            }
-
-            $pembayaran->update([
-                'status_cek_pusat' => true,
-                'tgl_cek_pusat' => now(),
-            ]);
-
-            return $pembayaran->load('faktur');
-        });
+        $pembayaran->update([
+            'status_cek_pusat' => true,
+            'tgl_cek_pusat' => now(),
+        ]);
 
         return response()->json([
-            'message' => 'Pembayaran berhasil diperiksa oleh sistem pusat.',
-            'data' => $pembayaran,
-        ]);
+            'message' => 'Status pengecekan pusat berhasil diperbarui.',
+            'id_bayar' => $pembayaran->id_bayar,
+            'status_cek_pusat' => (bool) $pembayaran->status_cek_pusat,
+            'tgl_cek_pusat' => $pembayaran->tgl_cek_pusat,
+        ], 200);
     }
-
 }

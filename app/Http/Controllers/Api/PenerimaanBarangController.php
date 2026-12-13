@@ -18,6 +18,22 @@ use Illuminate\Support\Facades\Log;
 
 class PenerimaanBarangController extends Controller
 {
+    public function index(Request $request)
+    {
+        $query = PenerimaanBarang::with(['cabang', 'produk', 'karyawan'])
+            ->orderByDesc('id_penerimaan');
+
+        $idCabang = $request->attributes->get('id_cabang') ?? $request->query('id_cabang');
+        if ($idCabang !== null) {
+            $query->where('id_cabang', (int) $idCabang);
+        }
+
+        return response()->json([
+            'message' => 'Daftar penerimaan barang berhasil diambil.',
+            'data' => $query->get(),
+        ], 200);
+    }
+
     public function store(Request $request, IntegrasiPusatService $integrasi)
     {
         $validated = $request->validate([
@@ -33,88 +49,87 @@ class PenerimaanBarangController extends Controller
 
         try {
             $result = DB::transaction(function () use ($validated, $tanggal) {
+                $cabang = Cabang::where('id_cabang', $validated['id_cabang'])
+                    ->lockForUpdate()
+                    ->firstOrFail();
 
-            $cabang = Cabang::where('id_cabang', $validated['id_cabang'])
-                ->lockForUpdate()
-                ->firstOrFail();
+                $karyawanesuai = Karyawan::where('id_karyawan', $validated['id_karyawan'])
+                    ->where('id_cabang', $cabang->id_cabang)
+                    ->where('status', 'aktif')
+                    ->exists();
 
-            $karyawanesuai = Karyawan::where('id_karyawan', $validated['id_karyawan'])
-                ->where('id_cabang', $cabang->id_cabang)
-                ->where('status', 'aktif')
-                ->exists();
+                if (!$karyawanesuai) {
+                    throw ValidationException::withMessages([
+                        'id_karyawan' => 'Karyawan tidak aktif atau tidak terdaftar pada cabang yang dipilih.',
+                    ]);
+                }
 
-            if (!$karyawanesuai) {
-                throw ValidationException::withMessages([
-                    'id_karyawan' => 'Karyawan tidak aktif atau tidak terdaftar pada cabang yang dipilih.',
-                ]);
-            }
+                $produk = Produk::findOrFail($validated['id_produk']);
 
-            $produk = Produk::findOrFail($validated['id_produk']);
+                $duplikat = PenerimaanBarang::where('no_dokumen_pusat', $validated['no_dokumen_pusat'])
+                    ->where('id_cabang', $cabang->id_cabang)
+                    ->where('id_produk', $validated['id_produk'])
+                    ->exists();
 
-            $duplikat = PenerimaanBarang::where('no_dokumen_pusat', $validated['no_dokumen_pusat'])
-                ->where('id_cabang', $cabang->id_cabang)
-                ->where('id_produk', $validated['id_produk'])
-                ->exists();
+                if ($duplikat) {
+                    throw ValidationException::withMessages([
+                        'no_dokumen_pusat' => 'Dokumen penerimaan ini sudah pernah dicatat untuk cabang dan produk tersebut.',
+                    ]);
+                }
 
-            if ($duplikat) {
-                throw ValidationException::withMessages([
-                    'no_dokumen_pusat' => 'Dokumen penerimaan ini sudah pernah dicatat untuk cabang dan produk tersebut.',
-                ]);
-            }
+                $stok = Stok::where('id_cabang', $cabang->id_cabang)
+                    ->where('id_produk', $produk->id_produk)
+                    ->lockForUpdate()
+                    ->first();
 
-            $stok = Stok::where('id_cabang', $cabang->id_cabang)
-                ->where('id_produk', $produk->id_produk)
-                ->lockForUpdate()
-                ->first();
+                if (!$stok) {
+                    $stok = Stok::create([
+                        'id_cabang' => $cabang->id_cabang,
+                        'id_produk' => $produk->id_produk,
+                        'jumlah' => 0,
+                        'batas_minimum' => 0,
+                        'tgl_update' => $tanggal,
+                    ]);
+                }
 
-            if (!$stok) {
-                $stok = Stok::create([
+                $penerimaan = PenerimaanBarang::create([
                     'id_cabang' => $cabang->id_cabang,
                     'id_produk' => $produk->id_produk,
-                    'jumlah' => 0,
-                    'batas_minimum' => 0,
-                    'tgl_update' => $tanggal,
+                    'id_karyawan' => $validated['id_karyawan'],
+                    'jumlah' => $validated['jumlah'],
+                    'tanggal' => $tanggal,
+                    'no_dokumen_pusat' => $validated['no_dokumen_pusat'],
                 ]);
-            }
 
-            $penerimaan = PenerimaanBarang::create([
-                'id_cabang' => $cabang->id_cabang,
-                'id_produk' => $produk->id_produk,
-                'id_karyawan' => $validated['id_karyawan'],
-                'jumlah' => $validated['jumlah'],
-                'tanggal' => $tanggal,
-                'no_dokumen_pusat' => $validated['no_dokumen_pusat'],
-            ]);
+                $stok->jumlah += $validated['jumlah'];
+                $stok->tgl_update = $tanggal;
+                $stok->save();
 
-            $stok->jumlah += $validated['jumlah'];
-            $stok->tgl_update = $tanggal;
-            $stok->save();
+                MutasiStok::create([
+                    'id_stok' => $stok->id_stok,
+                    'id_karyawan' => $validated['id_karyawan'],
+                    'jenis' => 'masuk',
+                    'jumlah' => $validated['jumlah'],
+                    'tanggal' => $tanggal,
+                    'referensi_dokumen' => $validated['no_dokumen_pusat'],
+                ]);
 
-            MutasiStok::create([
-                'id_stok' => $stok->id_stok,
-                'id_karyawan' => $validated['id_karyawan'],
-                'jenis' => 'masuk',
-                'jumlah' => $validated['jumlah'],
-                'tanggal' => $tanggal,
-                'referensi_dokumen' => $validated['no_dokumen_pusat'],
-            ]);
-
-            return $penerimaan->load([
-                'cabang',
-                'produk',
-                'karyawan',
-            ]);
-        });
-    } catch (UniqueConstraintViolationException $e) {
-        return response()->json([
-            'message' => 'Dokumen penerimaan ini sudah pernah dicatat untuk cabang dan produk tersebut.',
-            'errors' => [
-                'no_dokumen_pusat' => [
-                    'Dokumen penerimaan sudah terdaftar.',
+                return $penerimaan->load([
+                    'cabang',
+                    'produk',
+                    'karyawan',
+                ]);
+            });
+        } catch (UniqueConstraintViolationException $e) {
+            return response()->json([
+                'message' => 'Dokumen penerimaan ini sudah pernah dicatat untuk cabang dan produk tersebut.',
+                'errors' => [
+                    'no_dokumen_pusat' => [
+                        'Dokumen penerimaan sudah terdaftar.',
+                    ],
                 ],
-            ],
-        ], 422);
-    }
+            ], 422);
+        }
 
         $hasilIntegrasi = null;
         $statusSinkronisasi = 'berhasil';
@@ -145,8 +160,8 @@ class PenerimaanBarangController extends Controller
     // A6: Ambil daftar pengiriman barang dari pusat untuk cabang terkait
     public function pengirimanPusat(Request $request, IntegrasiPusatService $integrasi)
     {
-        $karyawan = $request->attributes->get('karyawan');
-        $idCabang = $request->input('id_cabang') ?? $karyawan?->id_cabang;
+        $karyawan = $request->attributes->get('keycloak_employee');
+        $idCabang = $request->input('id_cabang') ?? $request->attributes->get('id_cabang') ?? $karyawan?->id_cabang;
 
         if (!$idCabang) {
             return response()->json([

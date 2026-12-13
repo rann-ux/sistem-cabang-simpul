@@ -39,4 +39,8 @@ return [
         'url' => env('CENTRAL_MOCK_URL', 'http://central-mock:3000'),
     ],
 
+    'simpul_m7' => [
+        'token' => env('SIMPUL_M7_SERVICE_TOKEN', 'm7-simpul-secret-token-2026'),
+    ],
+
 ];

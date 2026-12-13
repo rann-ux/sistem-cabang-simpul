@@ -17,16 +17,17 @@ class LaporanHarianController extends Controller
     public function index(Request $request)
     {
         $validated = $request->validate([
-            'id_cabang' => 'sometimes|required|integer|exists:cabang,id_cabang',
-            'tanggal' => 'sometimes|required|date',
-            'jenis_laporan' => 'sometimes|required|in:penjualan,stok,kas_masuk,kas_keluar',
+            'id_cabang' => 'sometimes|integer|exists:cabang,id_cabang',
+            'tanggal' => 'sometimes|date_format:Y-m-d',
+            'jenis_laporan' => 'sometimes|in:penjualan,stok,kas_masuk,kas_keluar',
         ]);
 
         $query = LaporanHarian::with(['cabang', 'karyawan'])
             ->orderByDesc('tanggal');
 
-        if (isset($validated['id_cabang'])) {
-            $query->where('id_cabang', $validated['id_cabang']);
+        $idCabang = $validated['id_cabang'] ?? $request->attributes->get('id_cabang');
+        if ($idCabang !== null) {
+            $query->where('id_cabang', (int) $idCabang);
         }
 
         if (isset($validated['tanggal'])) {
@@ -40,10 +41,10 @@ class LaporanHarianController extends Controller
         return response()->json([
             'message' => 'Daftar laporan harian berhasil diambil.',
             'data' => $query->get(),
-        ]);
+        ], 200);
     }
 
-    public function show($id)
+    public function show(int $id)
     {
         $laporan = LaporanHarian::with(['cabang', 'karyawan'])
             ->findOrFail($id);
@@ -169,7 +170,7 @@ class LaporanHarianController extends Controller
         ], 201);
     }
 
-    public function kirim($id, IntegrasiPusatService $integrasi)
+    public function kirim(int$id, IntegrasiPusatService $integrasi)
     {
         $laporan = LaporanHarian::findOrFail($id);
 

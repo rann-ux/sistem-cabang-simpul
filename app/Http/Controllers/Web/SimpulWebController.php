@@ -25,7 +25,7 @@ class SimpulWebController extends Controller
         $currentRole = session('role_key', 'admin_cabang');
         if (!in_array($currentRole, $allowedRoles, true)) {
             $fallback = $currentRole === 'admin_pusat' ? '/pusat' : '/dashboard';
-            return redirect($fallback)->with('error', 'Anda tidak memiliki hak akses ke halaman tersebut.');
+            return redirect($fallback)->with('error', 'Anda tidak memiliki hak akses untuk melakukan aksi atau membuka halaman tersebut.');
         }
         return null;
     }
@@ -65,7 +65,7 @@ class SimpulWebController extends Controller
         return view('pages.login');
     }
 
-        public function login(Request $request)
+    public function login(Request $request)
     {
         $request->validate([
             'username' => 'required|string',
@@ -244,20 +244,28 @@ class SimpulWebController extends Controller
         )));
     }
 
-    // --- 2. PRODUK, PROMO & PELANGGAN ---
+    // --- 2. PRODUK, PROMO & PELANGGAN (US-01 & US-02) ---
     public function master(Request $request)
     {
         if ($redirect = $this->authorizeRoles(['admin_cabang', 'sales_cabang', 'gudang_cabang', 'manajer_cabang'])) return $redirect;
 
         $roleKey = session('role_key', 'admin_cabang');
         $tab = $request->query('tab', 'produk');
-        if ($roleKey === 'gudang_cabang' && in_array($tab, ['pelanggan', 'cabang'], true)) {
+        if ($roleKey === 'gudang_cabang' && $tab === 'cabang') {
             $tab = 'produk';
         }
 
+        $today = now()->toDateString();
         $produk = Produk::orderBy('kode_produk')->get();
         $kategoris = Produk::distinct('kategori')->pluck('kategori');
-        $promo = Promo::where('status', 'aktif')->orderBy('kode_promo')->get();
+
+        // US-01 Kriteria #2: Hanya promo aktif & berada dalam rentang tgl_mulai s.d. tgl_selesai
+        $promo = Promo::where('status', 'aktif')
+            ->whereDate('tgl_mulai', '<=', $today)
+            ->whereDate('tgl_selesai', '>=', $today)
+            ->orderBy('kode_promo')
+            ->get();
+
         $pelanggan = Pelanggan::orderBy('id_pelanggan')->get();
         $cabang = Cabang::orderBy('id_cabang')->get();
 
@@ -273,7 +281,8 @@ class SimpulWebController extends Controller
 
     public function storePelanggan(Request $request)
     {
-        if ($redirect = $this->authorizeRoles(['admin_cabang', 'sales_cabang'])) return $redirect;
+        // US-02 Kriteria #4: Hanya Admin Cabang yang boleh menambah pelanggan (Sales ditolak)
+        if ($redirect = $this->authorizeRoles(['admin_cabang'])) return $redirect;
 
         $data = $request->validate([
             'nama' => 'required|string|max:100',
@@ -286,7 +295,7 @@ class SimpulWebController extends Controller
         return redirect('/master?tab=pelanggan')->with('sukses', 'Pelanggan baru berhasil ditambahkan ke database.');
     }
 
-    // --- 3. STOK & GUDANG ---
+    // --- 3. STOK & GUDANG (US-03 & US-04) ---
     public function stok(Request $request)
     {
         if ($redirect = $this->authorizeRoles(['admin_cabang', 'sales_cabang', 'gudang_cabang', 'manajer_cabang'])) return $redirect;
@@ -372,7 +381,8 @@ class SimpulWebController extends Controller
 
     public function konfirmasiTerima(Request $request)
     {
-        if ($redirect = $this->authorizeRoles(['admin_cabang', 'gudang_cabang'])) return $redirect;
+        // US-03: Hanya Petugas Gudang yang berhak mengonfirmasi penerimaan barang
+        if ($redirect = $this->authorizeRoles(['gudang_cabang'])) return $redirect;
 
         $data = $request->validate([
             'no_dokumen_pusat' => 'required|string|max:30',
@@ -387,19 +397,24 @@ class SimpulWebController extends Controller
         $idCabang = $this->currentCabangId();
         $idKaryawan = $this->currentKaryawanId();
 
+        // US-03 Kriteria #5: Dokumen kiriman yang sama tidak bisa dikonfirmasi dua kali
+        $sudahAda = PenerimaanBarang::where('no_dokumen_pusat', $data['no_dokumen_pusat'])
+            ->where('id_cabang', $idCabang)
+            ->exists();
+
+        if ($sudahAda) {
+            return redirect()->to('/stok?tab=kiriman')->with('error', 'Dokumen kiriman ' . $data['no_dokumen_pusat'] . ' sudah pernah dikonfirmasi sebelumnya.');
+        }
+
         DB::transaction(function () use ($data, $idCabang, $idKaryawan) {
-            PenerimaanBarang::firstOrCreate(
-                [
-                    'no_dokumen_pusat' => $data['no_dokumen_pusat'],
-                    'id_cabang' => $idCabang,
-                    'id_produk' => $data['id_produk'],
-                ],
-                [
-                    'id_karyawan' => $idKaryawan,
-                    'jumlah' => $data['jumlah'],
-                    'tanggal' => now(),
-                ]
-            );
+            PenerimaanBarang::create([
+                'no_dokumen_pusat' => $data['no_dokumen_pusat'],
+                'id_cabang' => $idCabang,
+                'id_produk' => $data['id_produk'],
+                'id_karyawan' => $idKaryawan,
+                'jumlah' => $data['jumlah'],
+                'tanggal' => now(),
+            ]);
 
             $stok = Stok::firstOrCreate(
                 ['id_cabang' => $idCabang, 'id_produk' => $data['id_produk']],
@@ -422,17 +437,28 @@ class SimpulWebController extends Controller
         return redirect()->to('/stok?tab=kiriman')->with('sukses', 'Penerimaan dokumen ' . $data['no_dokumen_pusat'] . ' berhasil dikonfirmasi dan stok diperbarui.');
     }
 
-    // --- 4. PENJUALAN & FAKTUR ---
+    // --- 4. PENJUALAN & FAKTUR (US-05 & US-06) ---
     public function penjualan(Request $request)
     {
         if ($redirect = $this->authorizeRoles(['admin_cabang', 'sales_cabang', 'manajer_cabang'])) return $redirect;
 
-        $tab = $request->query('tab', 'buat');
+        $roleKey = session('role_key', 'admin_cabang');
+        // US-05 Kriteria #7: Admin & Manajer hanya dapat melihat daftar faktur
+        $defaultTab = $roleKey === 'sales_cabang' ? 'buat' : 'daftar';
+        $tab = $request->query('tab', $defaultTab);
+        if ($roleKey !== 'sales_cabang' && $tab === 'buat') {
+            $tab = 'daftar';
+        }
+
         $idCabang = $this->currentCabangId();
+        $today = now()->toDateString();
 
         $pelanggan = Pelanggan::orderBy('nama')->get();
         $stok = Stok::with('produk')->where('id_cabang', $idCabang)->get();
-        $promo = Promo::where('status', 'aktif')->get();
+        $promo = Promo::where('status', 'aktif')
+            ->whereDate('tgl_mulai', '<=', $today)
+            ->whereDate('tgl_selesai', '>=', $today)
+            ->get();
         $faktur = Faktur::with(['pelanggan', 'details.produk', 'pembayaran', 'poPengantaran'])
             ->where('id_cabang', $idCabang)
             ->latest('id_faktur')
@@ -449,7 +475,8 @@ class SimpulWebController extends Controller
 
     public function storeFaktur(Request $request)
     {
-        if ($redirect = $this->authorizeRoles(['admin_cabang', 'sales_cabang'])) return $redirect;
+        // US-05 Kriteria #7: Hanya Sales Cabang yang dapat membuat faktur
+        if ($redirect = $this->authorizeRoles(['sales_cabang'])) return $redirect;
 
         $request->validate([
             'id_pelanggan' => 'required|integer|exists:pelanggan,id_pelanggan',
@@ -462,9 +489,10 @@ class SimpulWebController extends Controller
 
         $idCabang = $this->currentCabangId();
         $idKaryawan = $this->currentKaryawanId();
+        $today = now()->toDateString();
 
         try {
-            $noFaktur = DB::transaction(function () use ($request, $idCabang, $idKaryawan) {
+            $noFaktur = DB::transaction(function () use ($request, $idCabang, $idKaryawan, $today) {
                 $subtotalAll = 0;
                 $preparedItems = [];
 
@@ -490,6 +518,8 @@ class SimpulWebController extends Controller
                 if ($request->filled('kode_promo')) {
                     $promo = Promo::where('kode_promo', strtoupper(trim($request->kode_promo)))
                         ->where('status', 'aktif')
+                        ->whereDate('tgl_mulai', '<=', $today)
+                        ->whereDate('tgl_selesai', '>=', $today)
                         ->first();
                     if ($promo) {
                         $diskon = $promo->jenis_potongan === 'persen'
@@ -552,11 +582,12 @@ class SimpulWebController extends Controller
 
     public function storePembayaran(Request $request)
     {
-        if ($redirect = $this->authorizeRoles(['admin_cabang', 'sales_cabang'])) return $redirect;
+        // US-06 Kriteria #5: Hanya Sales Cabang yang dapat mencatat pembayaran (Admin & Manajer hanya melihat)
+        if ($redirect = $this->authorizeRoles(['sales_cabang'])) return $redirect;
 
         $request->validate([
             'id_faktur' => 'required|integer|exists:faktur,id_faktur',
-            'metode' => 'required|in:tunai,debit,transfer',
+            'metode' => 'required|in:tunai,debit,transfer,cicilan',
             'jumlah' => 'required|numeric|min:1',
         ]);
 
@@ -607,7 +638,7 @@ class SimpulWebController extends Controller
         }
     }
 
-    // --- 5. BUKU KAS & LAPORAN ---
+    // --- 5. BUKU KAS & LAPORAN (US-07) ---
     public function keuangan(Request $request)
     {
         if ($redirect = $this->authorizeRoles(['admin_cabang', 'manajer_cabang'])) return $redirect;
@@ -651,6 +682,7 @@ class SimpulWebController extends Controller
 
     public function storeKas(Request $request)
     {
+        // US-07 Kriteria #1: Hanya Admin Cabang yang dapat mencatat kas keluar/setoran
         if ($redirect = $this->authorizeRoles(['admin_cabang'])) return $redirect;
 
         $data = $request->validate([
@@ -742,7 +774,7 @@ class SimpulWebController extends Controller
         return redirect('/integrasi')->with('sukses', 'Sinkronisasi data referensi dari kantor pusat berhasil (HTTP 200).');
     }
 
-    // --- 7. SISTEM PUSAT TIRUAN ---
+    // --- 7. SISTEM PUSAT TIRUAN (US-08) ---
     public function pusat()
     {
         if ($redirect = $this->authorizeRoles(['admin_pusat'])) return $redirect;
@@ -820,6 +852,3 @@ class SimpulWebController extends Controller
         return redirect('/pusat')->with('sukses', "Dokumen kiriman {$noDok} ({$produk->nama_produk} x {$data['jumlah']}) dibuat untuk {$cabang->nama_cabang}.");
     }
 }
-
-
-

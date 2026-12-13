@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Pelanggan;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class PelangganController extends Controller
@@ -16,7 +17,7 @@ class PelangganController extends Controller
         ]);
     }
 
-    public function show($id)
+    public function show(int $id)
     {
         $pelanggan = Pelanggan::findOrFail($id);
 
@@ -26,23 +27,31 @@ class PelangganController extends Controller
         ]);
     }
 
-    public function store(Request $request)
+    public function store(Request $request): JsonResponse
     {
-        $validated = $request->validate([
-            'nama' => 'required|string|max:100',
-            'alamat' => 'required|string',
-            'no_hp' => 'required|string|max:20',
+        $validator = \Illuminate\Support\Facades\Validator::make($request->all(), [
+            'nama' => 'required|string|max:150',
+            'alamat' => 'required|string|max:255',
+            'no_hp' => 'required|string|max:30',
         ]);
 
-        $pelanggan = Pelanggan::create($validated);
+        if ($validator->fails()) {
+            return response()->json([
+                'message' => 'Data pelanggan tidak valid.',
+                'errors' => $validator->errors(),
+            ], 400);
+        }
+
+        $pelanggan = \App\Models\Pelanggan::create($validator->validated());
 
         return response()->json([
             'message' => 'Pelanggan berhasil ditambahkan.',
+            'id_pelanggan' => $pelanggan->id_pelanggan,
             'data' => $pelanggan,
         ], 201);
     }
 
-    public function update(Request $request, $id)
+    public function update(Request $request, int $id)
     {
         $pelanggan = Pelanggan::findOrFail($id);
 
@@ -60,7 +69,7 @@ class PelangganController extends Controller
         ]);
     }
 
-    public function destroy($id)
+    public function destroy(int $id)
     {
         $pelanggan = Pelanggan::findOrFail($id);
 
