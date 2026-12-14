@@ -9,18 +9,6 @@
         </div>
     </div>
 
-    @if(session('sukses'))
-        <div style="margin-bottom:16px; padding:12px 16px; border-radius:9px; background:#ECFDF5; border:1px solid #A7F3D0; color:#047857; font-size:12.5px; font-weight:600;">
-            &#10003; {{ session('sukses') }}
-        </div>
-    @endif
-
-    @if($errors->any())
-        <div style="margin-bottom:16px; padding:12px 16px; border-radius:9px; background:#FEF2F2; border:1px solid #FECACA; color:#B91C1C; font-size:12.5px; font-weight:500;">
-            {{ $errors->first() }}
-        </div>
-    @endif
-
     <div class="card" style="padding: 20px 22px; margin-bottom: 18px;">
         <div class="card-header" style="padding:0 0 14px 0; border-bottom:1px solid #F4F4F5; margin-bottom:16px;">
             <div>

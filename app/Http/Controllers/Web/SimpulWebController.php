@@ -1007,20 +1007,29 @@ class SimpulWebController extends Controller
         ];
 
         if (Schema::hasTable('laporan_harian')) {
+            $idKaryawan = DB::table('karyawan')
+                ->where('id_cabang', $idCabang)
+                ->where('status', 'aktif')
+                ->value('id_karyawan') ?? 1;
+
             foreach ($payloads as $jenis => $isi) {
+                $values = [
+                    'id_karyawan' => $idKaryawan,
+                    'status_kirim' => 'terkirim',
+                    'tgl_kirim' => now(),
+                ];
+
+                if (Schema::hasColumn('laporan_harian', 'ringkasan_json')) {
+                    $values['ringkasan_json'] = json_encode($isi);
+                }
+
                 DB::table('laporan_harian')->updateOrInsert(
                     [
                         'id_cabang' => $idCabang,
                         'tanggal' => $today,
                         'jenis_laporan' => $jenis,
                     ],
-                    [
-                        'ringkasan_json' => json_encode($isi),
-                        'status_kirim' => 'terkirim',
-                        'waktu_kirim' => now(),
-                        'updated_at' => now(),
-                        'created_at' => now(),
-                    ]
+                    $values
                 );
             }
         }
