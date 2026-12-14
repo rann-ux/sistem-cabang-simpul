@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\EnsureSimpulLoggedIn;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -12,12 +13,8 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        $middleware->trustProxies(at: '*');
-        $middleware->validateCsrfTokens(except: ['*']);
         $middleware->alias([
-            'keycloak' => \App\Http\Middleware\KeycloakAuth::class,
-            'role' => \App\Http\Middleware\CheckRole::class,
-            'm7.service' => \App\Http\Middleware\VerifyM7ServiceToken::class,
+            'simpul.auth' => EnsureSimpulLoggedIn::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

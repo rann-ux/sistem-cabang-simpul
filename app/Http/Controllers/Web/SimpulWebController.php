@@ -192,7 +192,7 @@ class SimpulWebController extends Controller
 
     private function sharedViewData(): array
     {
-        $roleKey = session('role_key', 'admin_cabang');
+        $roleKey = (string) session('role_key', 'admin_cabang');
         $roleMeta = self::ROLES[$roleKey] ?? self::ROLES['admin_cabang'];
         $idCabang = $this->currentCabangId();
         $cabangs = Cabang::orderBy('id_cabang')->get();
