@@ -70,7 +70,6 @@
             </table>
         </div>
         <div class="card-footer">
-            <span>Menampilkan {{ $produk->count() }} data produk</span>
             <span>Read-only dari kantor pusat</span>
         </div>
     </div>
@@ -192,7 +191,6 @@
             </table>
         </div>
         <div class="card-footer">
-            <span>Menampilkan {{ $pelanggan->count() }} data pelanggan</span>
             <span>{{ $currentRole === 'admin_cabang' ? 'Dapat ditambah oleh Admin Cabang' : 'Mode lihat (Read-only)' }}</span>
         </div>
     </div>

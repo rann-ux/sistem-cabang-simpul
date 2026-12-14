@@ -694,6 +694,7 @@ class SimpulWebController extends Controller
                 $faktur = Faktur::create([
                     'no_faktur' => $noFaktur,
                     'id_cabang' => $idCabang,
+                    'id_karyawan' => $idKaryawanSales,
                     'id_pelanggan' => (int) $request->input('id_pelanggan'),
                     'id_promo' => $promo?->id_promo,
                     'tanggal' => now(),
@@ -760,28 +761,51 @@ class SimpulWebController extends Controller
             return redirect('/penjualan?tab=daftar')->with('error', 'Faktur ini sudah lunas.');
         }
 
-        DB::transaction(function () use ($faktur, $idCabang, $request, $bayar, $sudahDibayar) {
-            Pembayaran::create([
+        $idKaryawan = DB::table('karyawan')
+            ->where('id_cabang', $idCabang)
+            ->where('peran', 'sales_cabang')
+            ->value('id_karyawan')
+            ?? DB::table('karyawan')->where('id_cabang', $idCabang)->value('id_karyawan')
+            ?? 2;
+
+        $metode = $request->input('metode');
+        $now = now();
+
+        DB::transaction(function () use ($faktur, $idCabang, $idKaryawan, $metode, $bayar, $sudahDibayar, $now) {
+            DB::table('pembayaran')->insert([
                 'id_faktur' => $faktur->id_faktur,
-                'metode' => $request->input('metode'),
+                'metode' => $metode,
                 'jumlah' => $bayar,
-                'tanggal' => now(),
-                'status_cek_pusat' => false,
+                'tanggal' => $now,
+                'status_cek_pusat' => 0,
                 'tgl_cek_pusat' => null,
             ]);
 
-            Kas::create([
-                'id_cabang' => $idCabang,
-                'jenis' => 'masuk',
-                'jumlah' => $bayar,
-                'keterangan' => 'Pembayaran faktur ' . $faktur->no_faktur . ' (' . strtoupper($request->input('metode')) . ')',
-                'tanggal' => now(),
-            ]);
+            if (DB::getSchemaBuilder()->hasTable('kas_transaksi')) {
+                DB::table('kas_transaksi')->insert([
+                    'id_cabang' => $idCabang,
+                    'id_karyawan' => $idKaryawan,
+                    'jenis' => 'masuk',
+                    'jumlah' => $bayar,
+                    'keterangan' => 'Pembayaran faktur ' . $faktur->no_faktur . ' (' . strtoupper($metode) . ')',
+                    'tanggal' => $now,
+                ]);
+            } elseif (DB::getSchemaBuilder()->hasTable('kas')) {
+                DB::table('kas')->insert([
+                    'id_cabang' => $idCabang,
+                    'jenis' => 'masuk',
+                    'jumlah' => $bayar,
+                    'keterangan' => 'Pembayaran faktur ' . $faktur->no_faktur . ' (' . strtoupper($metode) . ')',
+                    'tanggal' => $now,
+                ]);
+            }
 
             $totalTerbayar = $sudahDibayar + $bayar;
-            $faktur->update([
-                'status' => $totalTerbayar >= (float) $faktur->total ? 'lunas' : 'dibayar_sebagian',
-            ]);
+            $statusBaru = $totalTerbayar >= (float) $faktur->total ? 'lunas' : 'dibayar_sebagian';
+
+            DB::table('faktur')
+                ->where('id_faktur', $faktur->id_faktur)
+                ->update(['status' => $statusBaru]);
         });
 
         return redirect('/penjualan?tab=daftar')->with('sukses', 'Pembayaran dicatat & Kas Masuk bertambah otomatis.');
@@ -1033,7 +1057,60 @@ class SimpulWebController extends Controller
             'pembayaran' => $pembayaran,
             'cabang' => $data['cabangs'],
             'produk' => $produk,
+            'promo' => Promo::orderByDesc('id_promo')->get(),
         ]));
+    }
+
+    public function tandaiDicekPusat(Request $request, int $idBayar)
+    {
+        $pembayaran = Pembayaran::findOrFail($idBayar);
+
+        $pembayaran->update([
+            'status_cek_pusat' => 1,
+            'tgl_cek_pusat' => now(),
+        ]);
+
+        return redirect('/pusat')->with('sukses', 'Pembayaran berhasil diverifikasi oleh Kantor Pusat.');
+    }
+
+    public function pusatKirimBarang(Request $request)
+    {
+        $request->validate([
+            'id_cabang' => ['required', 'integer', 'exists:cabang,id_cabang'],
+            'id_produk' => ['required', 'integer', 'exists:produk,id_produk'],
+            'jumlah' => ['required', 'integer', 'min:1'],
+            'no_dokumen_pusat' => ['nullable', 'string', 'max:100'],
+        ]);
+
+        $idCabang = (int) $request->input('id_cabang');
+        $idProduk = (int) $request->input('id_produk');
+        $jumlah = (int) $request->input('jumlah');
+        $noDok = trim((string) $request->input('no_dokumen_pusat'))
+            ?: ('DOK-PST-' . now()->format('Ymd') . '-' . random_int(100, 999));
+        $now = now();
+
+        if (\Illuminate\Support\Facades\Schema::hasTable('kiriman_pusat')) {
+            DB::table('kiriman_pusat')->insert([
+                'id_cabang' => $idCabang,
+                'id_produk' => $idProduk,
+                'no_dokumen_pusat' => $noDok,
+                'jumlah' => $jumlah,
+                'tanggal_kirim' => $now,
+                'status' => 'dikirim',
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+        }
+
+        if (method_exists($this, 'appendIntegrasiLog')) {
+            $this->appendIntegrasiLog(
+                'Kiriman Barang Pusat',
+                "Pengiriman {$noDok} (Produk #{$idProduk}, Qty {$jumlah}) ke Cabang #{$idCabang}",
+                'Berhasil'
+            );
+        }
+
+        return redirect('/pusat')->with('sukses', "Kiriman barang {$noDok} berhasil dikirim ke cabang.");
     }
 
     public function cekPembayaranPusat(int $idBayar)
@@ -1072,4 +1149,65 @@ class SimpulWebController extends Controller
 
         return redirect('/pusat')->with('sukses', 'Dokumen kiriman pusat ' . $noDok . ' berhasil dibuat.');
     }
+
+    public function storePromo(Request $request)
+    {
+        $jenis = (string) $request->input('jenis_potongan', 'nominal');
+
+        $validated = $request->validate([
+            'kode_promo' => ['required', 'string', 'max:50'],
+            'deskripsi' => ['required', 'string', 'max:255'],
+            'jenis_potongan' => ['required', 'in:persen,nominal'],
+            'nilai' => $jenis === 'persen'
+                ? ['required', 'numeric', 'min:1', 'max:100']
+                : ['required', 'numeric', 'min:1'],
+            'tgl_mulai' => ['nullable', 'date'],
+            'tgl_selesai' => ['nullable', 'date'],
+        ]);
+
+        $kode = strtoupper(trim((string) $validated['kode_promo']));
+        $deskripsi = trim((string) $validated['deskripsi']);
+        $nilai = $jenis === 'persen'
+            ? min(100, max(1, (float) $validated['nilai']))
+            : max(1, (float) $validated['nilai']);
+        $today = now()->toDateString();
+
+        Promo::updateOrInsert(
+            ['kode_promo' => $kode],
+            [
+                'deskripsi' => $deskripsi,
+                'jenis_potongan' => $jenis,
+                'nilai' => $nilai,
+                'tgl_mulai' => $request->input('tgl_mulai') ?: $today,
+                'tgl_selesai' => $request->input('tgl_selesai') ?: now()->addDays(30)->toDateString(),
+                'status' => 'aktif',
+            ]
+        );
+
+        return redirect('/pusat/promo')->with('sukses', "Voucher promo {$kode} berhasil dibuat dan aktif.");
+    }
+
+    public function togglePromoStatus(Request $request, int $idPromo)
+    {
+        $promo = Promo::where('id_promo', $idPromo)->firstOrFail();
+        $statusBaru = $promo->status === 'aktif' ? 'nonaktif' : 'aktif';
+
+        Promo::where('id_promo', $idPromo)->update([
+            'status' => $statusBaru,
+        ]);
+
+        $label = $statusBaru === 'aktif' ? 'diaktifkan' : 'dinonaktifkan';
+
+        return redirect('/pusat')->with('sukses', "Kode promo {$promo->kode_promo} berhasil {$label}.");
+    }
+
+    public function promoPusat()
+    {
+        $promo = Promo::orderByDesc('id_promo')->get();
+
+        return view('pages.promo-pusat', [
+            'promo' => $promo,
+        ]);
+    }
+    
 }
