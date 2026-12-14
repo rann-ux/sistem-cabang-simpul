@@ -19,7 +19,13 @@ class CheckSimpulRole
         }
 
         // Ambil role dari relasi karyawan atau kolom role pada user
-        $role = strtolower((string) ($user->karyawan->role ?? $user->role ?? ''));
+        $role = strtolower((string) (
+            $user->karyawan->peran
+            ?? $user->karyawan->role
+            ?? $user->peran
+            ?? $user->role
+            ?? ''
+        ));
 
         if (!in_array($role, array_map('strtolower', $allowedRoles), true)) {
             return response()->json([

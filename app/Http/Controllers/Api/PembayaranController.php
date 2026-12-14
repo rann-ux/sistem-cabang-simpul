@@ -27,16 +27,21 @@ class PembayaranController extends Controller
         ], 200);
     }
 
-    public function store(Request $request, int $id)
+    public function store(Request $request, ?int $id = null)
     {
+        $targetFakturId = $id ?? $request->input('id_faktur');
+
         $validated = $request->validate([
+            'id_faktur' => [$id === null ? 'required' : 'nullable', 'integer', 'exists:faktur,id_faktur'],
             'metode' => 'required|in:tunai,debit,transfer',
             'jumlah' => 'required|numeric|gt:0',
             'tanggal' => 'sometimes|date',
         ]);
 
-        $pembayaran = DB::transaction(function () use ($validated, $id) {
-            $faktur = Faktur::where('id_faktur', $id)
+        $fakturId = (int) ($targetFakturId ?? $validated['id_faktur']);
+
+        $pembayaran = DB::transaction(function () use ($validated, $fakturId) {
+            $faktur = Faktur::where('id_faktur', $fakturId)
                 ->lockForUpdate()
                 ->firstOrFail();
 

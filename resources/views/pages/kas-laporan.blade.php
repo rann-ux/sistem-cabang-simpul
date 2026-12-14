@@ -1,5 +1,10 @@
 @extends('layouts.simpul')
 
+@php
+    $currentRole = $roleKey ?? session('role_key');
+    $isManajer = $currentRole === 'manajer_cabang';
+@endphp
+
 @section('content')
 <section id="page-kas">
     <div>
@@ -60,11 +65,14 @@
                 <option value="Setoran">Setoran</option>
             </select>
         </div>
-        <button type="button" onclick="var f=document.getElementById('formCatatKasBox'); f.style.display=(f.style.display==='none'?'block':'none');" class="btn btn-primary" style="background:#2563EB; border-color:#2563EB;">
-            + Catat Kas
-        </button>
+        @unless($isManajer)
+            <button type="button" onclick="var f=document.getElementById('formCatatKasBox'); f.style.display=(f.style.display==='none'?'block':'none');" class="btn btn-primary" style="background:#2563EB; border-color:#2563EB;">
+                + Catat Kas
+            </button>
+        @endunless
     </div>
 
+    @unless($isManajer)
     <div id="formCatatKasBox" class="card" style="display:none; padding: 20px 22px; margin-bottom: 18px; border: 1px solid #DBEAFE;">
         <div class="card-title" style="margin-bottom: 4px;">Catat Pengeluaran / Setoran Kas</div>
         <div class="card-sub" style="margin-bottom: 14px;">Kas masuk otomatis tercatat dari pembayaran faktur; gunakan formulir ini untuk mencatat pengeluaran operasional atau setoran ke pusat.</div>
@@ -88,6 +96,7 @@
             <button type="submit" class="btn btn-primary">Simpan Kas</button>
         </form>
     </div>
+    @endunless
 
     <div class="card">
         <div class="card-header">
@@ -373,12 +382,16 @@
         </div>
         <div style="padding:16px 22px; border-top:1px solid #F1F1F4; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
             <span style="font-size:12px; color:#71717A;">Antrean kirim ulang: {{ $belumCount }} data</span>
-            <form action="{{ url('/keuangan/kirim-pusat') }}" method="POST" style="margin:0;">
-                @csrf
-                <button type="submit" class="btn btn-primary" style="background:#2563EB; border-color:#2563EB; padding:10px 18px; font-weight:600;">
-                    &#8679; Buat &amp; Kirim 4 Laporan
-                </button>
-            </form>
+            @if(!$isManajer)
+                <form action="{{ url('/keuangan/kirim-pusat') }}" method="POST" style="margin:0;">
+                    @csrf
+                    <button type="submit" class="btn btn-primary" style="background:#2563EB; border-color:#2563EB; padding:10px 18px; font-weight:600;">
+                        &#8679; Buat &amp; Kirim 4 Laporan
+                    </button>
+                </form>
+            @else
+                <span style="font-size:12px; color:#71717A;">Mode pantau (hanya dapat melihat laporan harian)</span>
+            @endif
         </div>
     </div>
     @endif

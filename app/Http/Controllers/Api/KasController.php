@@ -59,7 +59,7 @@ class KasController extends Controller
         $validated = $request->validate([
             'id_cabang' => 'required|integer|exists:cabang,id_cabang',
             'id_karyawan' => 'required|integer|exists:karyawan,id_karyawan',
-            'jenis' => 'required|in:keluar,setoran',
+            'jenis' => 'required|in:masuk,keluar,setoran',
             'jumlah' => 'required|numeric|gt:0',
             'tanggal' => 'sometimes|required|date',
             'keterangan' => 'nullable|string|max:255',
@@ -100,6 +100,7 @@ class KasController extends Controller
             $responsPusat = app(IntegrasiPusatService::class)->kirimKas([
                 'id_kas' => $transaksi->id_kas,
                 'id_cabang' => $transaksi->id_cabang,
+                'id_karyawan' => $transaksi->id_karyawan,
                 'id_faktur' => $transaksi->id_faktur,
                 'jenis' => $transaksi->jenis,
                 'jumlah' => $transaksi->jumlah,

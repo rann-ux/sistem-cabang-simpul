@@ -59,9 +59,13 @@ Route::prefix('v1')->group(function () {
         Route::post('/faktur', [FakturController::class, 'store'])
             ->middleware('role:sales_cabang');
 
-        // Pembayaran Pelanggan & Cek Pusat
+        // Pembayaran Pelanggan, Verifikasi Sales & Cek Pusat
         Route::get('/pembayaran', [PembayaranController::class, 'index']);
         Route::post('/pembayaran', [PembayaranController::class, 'store'])
+            ->middleware('role:sales_cabang');
+        Route::post('/faktur/{id}/pembayaran', [PembayaranController::class, 'store'])
+            ->middleware('role:sales_cabang');
+        Route::patch('/pembayaran/{id}/verifikasi-sales', [PembayaranController::class, 'verifySales'])
             ->middleware('role:sales_cabang');
 
         // Buku Kas Cabang

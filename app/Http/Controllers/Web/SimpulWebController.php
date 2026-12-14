@@ -163,6 +163,10 @@ class SimpulWebController extends Controller
 
     public function switchCabang(Request $request)
     {
+        if ($this->currentRoleKey() !== 'admin_pusat') {
+            return back()->with('error', 'Akses terbatas pada cabang masing-masing.');
+        }
+
         $request->validate([
             'id_cabang' => ['required', 'integer', 'exists:cabang,id_cabang'],
         ]);
@@ -207,6 +211,29 @@ class SimpulWebController extends Controller
             'cabangs' => $cabangs,
             'activeCabang' => $activeCabang,
         ];
+    }
+
+    private function currentRoleKey(): string
+    {
+        return (string) session('role_key', '');
+    }
+
+    private function denyIfRole(array $forbiddenRoles, string $redirectTo, string $message)
+    {
+        if (in_array($this->currentRoleKey(), $forbiddenRoles, true)) {
+            return redirect($redirectTo)->with('error', $message);
+        }
+
+        return null;
+    }
+
+    private function allowOnlyRoles(array $allowedRoles, string $redirectTo, string $message)
+    {
+        if (!in_array($this->currentRoleKey(), $allowedRoles, true)) {
+            return redirect($redirectTo)->with('error', $message);
+        }
+
+        return null;
     }
 
     // =========================================================================
@@ -331,7 +358,11 @@ class SimpulWebController extends Controller
         $kategoris = $produk->pluck('kategori')->filter()->unique()->values();
         $stokMap = Stok::where('id_cabang', $idCabang)->pluck('jumlah', 'id_produk');
         $promo = Promo::orderByDesc('id_promo')->get();
-        $pelanggan = Pelanggan::orderByDesc('id_pelanggan')->get();
+        $pelangganQuery = Pelanggan::orderByDesc('id_pelanggan');
+        if ($data['roleKey'] !== 'admin_pusat') {
+            $pelangganQuery->whereRaw('LOWER(alamat) LIKE ?', ['%jambi%']);
+        }
+        $pelanggan = $pelangganQuery->get();
 
         return view('pages.produk-promo-pelanggan', array_merge($data, [
             'tab' => $tab,
@@ -346,6 +377,10 @@ class SimpulWebController extends Controller
 
     public function storePelanggan(Request $request)
     {
+        if ($resp = $this->denyIfRole(['gudang_cabang'], '/master?tab=produk', 'Petugas Gudang tidak memiliki akses untuk menambah pelanggan.')) {
+            return $resp;
+        }
+
         $request->validate([
             'nama' => ['required', 'string', 'max:150'],
             'alamat' => ['required', 'string'],
@@ -435,7 +470,7 @@ class SimpulWebController extends Controller
                         'nama_produk' => $prod->nama_produk,
                         'jumlah' => (int) $kd->jumlah,
                         'tanggal_kirim' => \Carbon\Carbon::parse($kd->tanggal_kirim)->format('d M Y'),
-                        'sudah_diterima' => in_array($kd->no_dokumen_pusat, $diterimaDocs, true) || $kd->status === 'diterima',
+                        'sudah_diterima' => $sudahDiterima = in_array($kd->no_dokumen_pusat, $diterimaDocs, true) || $kd->status === 'diterima',
                     ]);
                 }
             }
@@ -490,6 +525,10 @@ class SimpulWebController extends Controller
 
     public function konfirmasiTerimaBarang(Request $request)
     {
+        if ($resp = $this->allowOnlyRoles(['gudang_cabang', 'admin_cabang', 'admin_pusat'], '/stok?tab=kiriman', 'Hanya Petugas Gudang atau Admin yang dapat mengonfirmasi penerimaan barang.')) {
+            return $resp;
+        }
+
         $request->validate([
             'no_dokumen_pusat' => ['required', 'string', 'max:100'],
             'id_produk' => ['required', 'integer', 'exists:produk,id_produk'],
@@ -577,7 +616,12 @@ class SimpulWebController extends Controller
             $tab = 'daftar';
         }
 
-        $pelanggan = Pelanggan::orderBy('nama')->get();
+        $pelangganQuery = Pelanggan::orderBy('nama');
+        if ($data['roleKey'] !== 'admin_pusat') {
+            $pelangganQuery->whereRaw('LOWER(alamat) LIKE ?', ['%jambi%']);
+        }
+
+        $pelanggan = $pelangganQuery->get();
         $stok = Stok::with('produk')->where('id_cabang', $idCabang)->get();
         $promo = Promo::where('status', 'aktif')->get();
 
@@ -598,6 +642,10 @@ class SimpulWebController extends Controller
 
     public function storeFaktur(Request $request)
     {
+        if ($resp = $this->allowOnlyRoles(['sales_cabang', 'admin_cabang', 'admin_pusat'], '/penjualan?tab=daftar', 'Peran Anda tidak berhak membuat faktur.')) {
+            return $resp;
+        }
+
         $request->validate([
             'id_pelanggan' => ['required', 'integer', 'exists:pelanggan,id_pelanggan'],
             'skema_pembayaran' => ['required', 'in:sekali_bayar,cicilan'],
@@ -742,6 +790,10 @@ class SimpulWebController extends Controller
 
     public function storePembayaran(Request $request)
     {
+        if ($resp = $this->allowOnlyRoles(['sales_cabang', 'admin_cabang', 'admin_pusat'], '/penjualan?tab=daftar', 'Peran Anda tidak berhak mencatat pembayaran.')) {
+            return $resp;
+        }
+
         $request->validate([
             'id_faktur' => ['required', 'integer', 'exists:faktur,id_faktur'],
             'metode' => ['required', 'in:tunai,transfer,debit,kredit'],
@@ -892,14 +944,29 @@ class SimpulWebController extends Controller
 
     public function storeKas(Request $request)
     {
+        if ($resp = $this->denyIfRole(['manajer_cabang'], '/keuangan?tab=kas', 'Manajer Cabang hanya dapat melihat data kas dan laporan.')) {
+            return $resp;
+        }
+
         $request->validate([
-            'jenis' => ['required', 'in:keluar,setoran'],
+            'jenis' => ['required', 'in:masuk,keluar,setoran'],
             'jumlah' => ['required', 'numeric', 'min:1'],
             'keterangan' => ['required', 'string', 'max:255'],
         ]);
 
+        $idCabang = $this->currentCabangId();
+        $roleKey = $this->currentRoleKey() ?: 'admin_cabang';
+
+        $idKaryawan = DB::table('karyawan')
+            ->where('id_cabang', $idCabang)
+            ->where('peran', $roleKey)
+            ->value('id_karyawan')
+            ?? DB::table('karyawan')->where('id_cabang', $idCabang)->value('id_karyawan')
+            ?? 1;
+
         Kas::create([
-            'id_cabang' => $this->currentCabangId(),
+            'id_cabang' => $idCabang,
+            'id_karyawan' => $idKaryawan,
             'jenis' => $request->input('jenis'),
             'jumlah' => (float) $request->input('jumlah'),
             'keterangan' => $request->input('keterangan'),
@@ -909,8 +976,17 @@ class SimpulWebController extends Controller
         return redirect('/keuangan?tab=kas')->with('sukses', 'Transaksi kas berhasil dicatat.');
     }
 
+    public function kirimLaporanHarian()
+    {
+        return $this->kirimKePusat();
+    }
+
     public function kirimKePusat()
     {
+        if ($resp = $this->denyIfRole(['manajer_cabang'], '/keuangan?tab=kirim', 'Manajer Cabang hanya dapat melihat laporan harian.')) {
+            return $resp;
+        }
+
         $idCabang = $this->currentCabangId();
         $today = now()->toDateString();
 
@@ -1045,6 +1121,10 @@ class SimpulWebController extends Controller
     
     public function pantauPusat()
     {
+        if ($resp = $this->allowOnlyRoles(['admin_pusat'], '/dashboard', 'Halaman ini khusus Admin Pusat.')) {
+            return $resp;
+        }
+
         $data = $this->sharedViewData();
 
         $pembayaran = Pembayaran::with(['faktur.cabang', 'faktur.pelanggan'])
@@ -1063,6 +1143,10 @@ class SimpulWebController extends Controller
 
     public function tandaiDicekPusat(Request $request, int $idBayar)
     {
+        if ($resp = $this->allowOnlyRoles(['admin_pusat'], '/pusat', 'Akses khusus Admin Pusat.')) {
+            return $resp;
+        }
+
         $pembayaran = Pembayaran::findOrFail($idBayar);
 
         $pembayaran->update([
@@ -1075,6 +1159,10 @@ class SimpulWebController extends Controller
 
     public function pusatKirimBarang(Request $request)
     {
+        if ($resp = $this->allowOnlyRoles(['admin_pusat'], '/pusat', 'Akses khusus Admin Pusat.')) {
+            return $resp;
+        }
+
         $request->validate([
             'id_cabang' => ['required', 'integer', 'exists:cabang,id_cabang'],
             'id_produk' => ['required', 'integer', 'exists:produk,id_produk'],
@@ -1086,7 +1174,7 @@ class SimpulWebController extends Controller
         $idProduk = (int) $request->input('id_produk');
         $jumlah = (int) $request->input('jumlah');
         $noDok = trim((string) $request->input('no_dokumen_pusat'))
-            ?: ('DOK-PST-' . now()->format('Ymd') . '-' . random_int(100, 999));
+            ?: ('DOK-PST-' . now()->format('Ymd-His') . '-' . strtoupper(Str::random(3)));
         $now = now();
 
         if (\Illuminate\Support\Facades\Schema::hasTable('kiriman_pusat')) {
@@ -1115,6 +1203,10 @@ class SimpulWebController extends Controller
 
     public function cekPembayaranPusat(int $idBayar)
     {
+        if ($resp = $this->allowOnlyRoles(['admin_pusat'], '/pusat', 'Akses khusus Admin Pusat.')) {
+            return $resp;
+        }
+
         $bayar = Pembayaran::findOrFail($idBayar);
         $bayar->update([
             'status_cek_pusat' => true,
@@ -1152,6 +1244,10 @@ class SimpulWebController extends Controller
 
     public function storePromo(Request $request)
     {
+        if ($resp = $this->allowOnlyRoles(['admin_pusat'], '/pusat', 'Akses khusus Admin Pusat.')) {
+            return $resp;
+        }
+
         $jenis = (string) $request->input('jenis_potongan', 'nominal');
 
         $validated = $request->validate([
@@ -1189,6 +1285,10 @@ class SimpulWebController extends Controller
 
     public function togglePromoStatus(Request $request, int $idPromo)
     {
+        if ($resp = $this->allowOnlyRoles(['admin_pusat'], '/pusat', 'Akses khusus Admin Pusat.')) {
+            return $resp;
+        }
+
         $promo = Promo::where('id_promo', $idPromo)->firstOrFail();
         $statusBaru = $promo->status === 'aktif' ? 'nonaktif' : 'aktif';
 
@@ -1198,11 +1298,14 @@ class SimpulWebController extends Controller
 
         $label = $statusBaru === 'aktif' ? 'diaktifkan' : 'dinonaktifkan';
 
-        return redirect('/pusat')->with('sukses', "Kode promo {$promo->kode_promo} berhasil {$label}.");
+        return redirect('/pusat/promo')->with('sukses', "Kode promo {$promo->kode_promo} berhasil {$label}.");
     }
 
     public function promoPusat()
     {
+        if ($resp = $this->allowOnlyRoles(['admin_pusat'], '/dashboard', 'Halaman ini khusus Admin Pusat.')) {
+            return $resp;
+        }
         $promo = Promo::orderByDesc('id_promo')->get();
 
         return view('pages.promo-pusat', [
