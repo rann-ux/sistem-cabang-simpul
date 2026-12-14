@@ -20,13 +20,6 @@
 
     @if($tab === 'buat' && $isSales)
     @php
-        $stokData = $stok->map(fn($s) => [
-            'id_produk' => $s->id_produk,
-            'kode' => $s->produk->kode_produk ?? '',
-            'nama' => $s->produk->nama_produk ?? '',
-            'harga' => (float) ($s->produk->harga ?? 0),
-            'stok' => (int) $s->jumlah,
-        ])->values();
         $promoData = $promo->mapWithKeys(fn($pr) => [
             strtoupper($pr->kode_promo) => [
                 'jenis' => $pr->jenis_potongan,
@@ -62,16 +55,20 @@
                         <div>
                             <label style="display:block; font-size:11.5px; font-weight:600; color:#27272A; margin-bottom:5px;">Pelanggan</label>
                             <select name="id_pelanggan" class="select" style="width:100%;" required>
+                                <option value="">-- Pilih pelanggan --</option>
                                 @foreach($pelanggan as $pel)
-                                    <option value="{{ $pel->id_pelanggan }}">{{ $pel->nama }} ({{ $pel->no_hp }})</option>
+                                    <option value="{{ $pel->id_pelanggan }}" {{ old('id_pelanggan') == $pel->id_pelanggan ? 'selected' : '' }}>
+                                        {{ $pel->nama }} ({{ $pel->no_hp }})
+                                    </option>
                                 @endforeach
                             </select>
                         </div>
                         <div>
                             <label style="display:block; font-size:11.5px; font-weight:600; color:#27272A; margin-bottom:5px;">Skema Pembayaran</label>
                             <select name="skema_pembayaran" class="select" style="width:100%;" required>
-                                <option value="sekali_bayar">Sekali Bayar</option>
-                                <option value="cicilan">Cicilan</option>
+                                <option value="" disabled {{ old('skema_pembayaran') ? '' : 'selected' }}>-- Pilih skema --</option>
+                                <option value="sekali_bayar" {{ old('skema_pembayaran') === 'sekali_bayar' ? 'selected' : '' }}>Sekali Bayar</option>
+                                <option value="cicilan" {{ old('skema_pembayaran') === 'cicilan' ? 'selected' : '' }}>Cicilan</option>
                             </select>
                         </div>
                     </div>
@@ -105,6 +102,7 @@
                                 <tr class="item-row">
                                     <td>
                                         <select name="items[0][id_produk]" class="select item-select" style="width:100%;" onchange="hitungRingkasan()" required>
+                                            <option value="" data-harga="0" data-stok="0">-- Pilih produk --</option>
                                             @foreach($stok as $s)
                                                 <option value="{{ $s->id_produk }}" data-harga="{{ $s->produk->harga ?? 0 }}" data-stok="{{ $s->jumlah }}">
                                                     {{ $s->produk->kode_produk ?? '' }} — {{ $s->produk->nama_produk ?? '' }}
@@ -112,12 +110,12 @@
                                             @endforeach
                                         </select>
                                     </td>
-                                    <td class="num-col item-stok" style="color:#71717A;">{{ $stok->first()->jumlah ?? 0 }}</td>
+                                    <td class="num-col item-stok" style="color:#71717A;">—</td>
                                     <td class="text-center">
-                                        <input type="number" name="items[0][jumlah]" class="input item-qty" style="width:74px; text-align:center;" min="1" value="1" oninput="hitungRingkasan()" required>
+                                        <input type="number" name="items[0][jumlah]" class="input item-qty" style="width:74px; text-align:center;" min="1" placeholder="1" oninput="hitungRingkasan()" required>
                                     </td>
-                                    <td class="num-col item-harga">Rp{{ number_format($stok->first()->produk->harga ?? 0, 0, ',', '.') }}</td>
-                                    <td class="num-col item-sub" style="font-weight:700;">Rp{{ number_format($stok->first()->produk->harga ?? 0, 0, ',', '.') }}</td>
+                                    <td class="num-col item-harga">Rp0</td>
+                                    <td class="num-col item-sub" style="font-weight:700;">Rp0</td>
                                     <td class="text-center"></td>
                                 </tr>
                             </tbody>
@@ -143,7 +141,7 @@
                 <div style="border-top:1px solid #F1F1F4; border-bottom:1px solid #F1F1F4; padding:12px 0; display:flex; flex-direction:column; gap:8px; font-size:12.5px; margin-bottom:14px;">
                     <div style="display:flex; justify-content:space-between;">
                         <span style="color:#71717A;">Jumlah produk</span>
-                        <strong id="ringkasQty">1 item</strong>
+                        <strong id="ringkasQty">0 item</strong>
                     </div>
                     <div style="display:flex; justify-content:space-between;">
                         <span style="color:#71717A;">Subtotal</span>
@@ -191,8 +189,13 @@
         const sel = clone.querySelector('.item-select');
         const qty = clone.querySelector('.item-qty');
         sel.name = `items[${itemIdx}][id_produk]`;
+        sel.value = '';
         qty.name = `items[${itemIdx}][jumlah]`;
-        qty.value = 1;
+        qty.value = '';
+        qty.placeholder = '1';
+        clone.querySelector('.item-stok').textContent = '—';
+        clone.querySelector('.item-harga').textContent = 'Rp0';
+        clone.querySelector('.item-sub').textContent = 'Rp0';
         clone.lastElementChild.innerHTML = '<button type="button" onclick="this.closest(\'tr\').remove(); hitungRingkasan();" style="color:#B91C1C; font-weight:700;">&times;</button>';
         tbody.appendChild(clone);
         itemIdx++;
@@ -205,12 +208,14 @@
         document.querySelectorAll('#keranjangBody .item-row').forEach(row => {
             const sel = row.querySelector('.item-select');
             const opt = sel.options[sel.selectedIndex];
-            const harga = parseFloat(opt?.dataset?.harga || 0);
-            const stok = parseInt(opt?.dataset?.stok || 0, 10);
-            const qty = Math.max(1, parseInt(row.querySelector('.item-qty').value || 1, 10));
+            const hasProduct = Boolean(sel.value);
+            const harga = hasProduct ? parseFloat(opt?.dataset?.harga || 0) : 0;
+            const stok = hasProduct ? parseInt(opt?.dataset?.stok || 0, 10) : null;
+            const rawQty = parseInt(row.querySelector('.item-qty').value || '', 10);
+            const qty = hasProduct ? Math.max(1, Number.isNaN(rawQty) ? 1 : rawQty) : 0;
             const sub = harga * qty;
 
-            row.querySelector('.item-stok').textContent = stok;
+            row.querySelector('.item-stok').textContent = hasProduct ? stok : '—';
             row.querySelector('.item-harga').textContent = formatRp(harga);
             row.querySelector('.item-sub').textContent = formatRp(sub);
 
@@ -271,7 +276,7 @@
             <span style="font-size:12px; color:#71717A; font-weight:500;">{{ $faktur->count() }} faktur</span>
         </div>
         <div class="table-wrap">
-            <table class="simpul-table" id="fakturTable">
+            <table class="simpul-table faktur-pembayaran-table" id="fakturTable">
                 <thead>
                     <tr>
                         <th>No. Faktur</th>
@@ -322,12 +327,12 @@
                                 <form action="{{ url('/penjualan/pembayaran') }}" method="POST" style="display:flex; gap:6px; align-items:center; justify-content:center; margin:0;">
                                     @csrf
                                     <input type="hidden" name="id_faktur" value="{{ $f->id_faktur }}">
-                                    <select name="metode" class="select" style="height:30px; font-size:11.5px;">
+                                    <select name="metode" class="select" style="height:30px; font-size:11.5px; min-width:96px;">
                                         <option value="tunai">Tunai</option>
                                         <option value="transfer">Transfer</option>
                                         <option value="debit">Debit</option>
                                     </select>
-                                    <input type="number" name="jumlah" class="input" style="height:30px; width:110px; font-size:11.5px;" value="{{ (int)$sisa }}" min="1" max="{{ (int)$sisa }}" required>
+                                    <input type="number" name="jumlah" class="input" style="height:30px; width:130px; font-size:11.5px;" placeholder="Nominal bayar" min="1" max="{{ (int)$sisa }}" required>
                                     <button type="submit" class="btn btn-success btn-sm">Bayar</button>
                                 </form>
                             @else

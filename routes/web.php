@@ -42,3 +42,6 @@ Route::get('/pusat', [SimpulWebController::class, 'pusat'])->name('pusat');
 Route::get('/pantau-pusat', [SimpulWebController::class, 'pusat'])->name('pantau-pusat');
 Route::post('/pusat/cek-pembayaran/{idBayar}', [SimpulWebController::class, 'tandaiDicekPusat'])->name('pusat.cek-pembayaran');
 Route::post('/pusat/kirim-barang', [SimpulWebController::class, 'pusatKirimBarang'])->name('pusat.kirim-barang');
+Route::get('/pusat/promo', [SimpulWebController::class, 'promoPusat'])->name('pusat.promo.index');
+Route::post('/pusat/promo', [SimpulWebController::class, 'storePromo'])->name('pusat.promo.store');
+Route::post('/pusat/promo/{idPromo}/toggle', [SimpulWebController::class, 'togglePromoStatus'])->name('pusat.promo.toggle');

@@ -826,3 +826,26 @@ table.simpul-table tbody tr:hover td { background: #FAFAFB; }
     .content-wrap { padding: 18px 16px 28px; }
     .kpi-grid-4 { grid-template-columns: 1fr; }
 }
+
+table.faktur-pembayaran-table {
+    min-width: 1020px;
+}
+
+table.faktur-pembayaran-table thead th,
+table.faktur-pembayaran-table tbody td {
+    padding: 11px 14px;
+    font-size: 12px;
+    white-space: nowrap;
+}
+
+.pantau-bot-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin-top: 16px;
+    align-items: start;
+}
+
+.pantau-bot-grid > .card {
+    margin-bottom: 0;
+}

@@ -34,9 +34,20 @@
                 <span class="nav-section-line"></span>
             </div>
             <nav class="nav-list">
-                <a href="{{ url('/pusat') }}" class="nav-item active" style="text-decoration:none;">
+                <a href="{{ url('/pusat') }}"
+                   class="nav-item {{ (request()->is('pusat') || request()->is('pantau-pusat')) ? 'active' : '' }}"
+                   style="text-decoration:none;">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 22 12 12 22 2 12 12 2"/><circle cx="12" cy="12" r="3"/></svg>
                     <span>Pantau Cabang</span>
+                </a>
+                <a href="{{ url('/pusat/promo') }}"
+                   class="nav-item {{ (request()->is('pusat/promo') || request()->is('pantau-pusat/promo')) ? 'active' : '' }}"
+                   style="text-decoration:none;">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/>
+                        <line x1="7" y1="7" x2="7.01" y2="7"/>
+                    </svg>
+                    <span>Voucher Promo</span>
                 </a>
             </nav>
         @else

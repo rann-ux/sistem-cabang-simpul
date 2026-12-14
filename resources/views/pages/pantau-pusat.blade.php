@@ -13,8 +13,6 @@
         </div>
     </div>
 
-    <div id="alertVerifikasiBox" style="display:none; margin-bottom:16px; padding:12px 16px; border-radius:9px; font-size:12.5px; font-weight:500;"></div>
-
     <div class="card">
         <div class="card-header">
             <div>
@@ -55,18 +53,12 @@
                             @if($pb->status_cek_pusat)
                                 <span style="color:#15976A; font-weight:600; font-size:12px;">&#10003; Terverifikasi</span>
                             @else
-                                <div style="display:flex; gap:6px; align-items:center; justify-content:center; flex-wrap:wrap;">
-                                    <button type="button"
-                                            onclick="verifikasiCekPusat({{ $pb->id_bayar }}, this)"
-                                            class="btn btn-primary btn-sm"
-                                            style="background:#2563EB; border-color:#2563EB;">
+                                <form action="{{ url('/pusat/cek-pembayaran/' . $pb->id_bayar) }}" method="POST" style="margin:0;">
+                                    @csrf
+                                    <button type="submit" class="btn btn-primary btn-sm" style="background:#2563EB; border-color:#2563EB;">
                                         Verifikasi Pusat
                                     </button>
-                                    <form action="{{ url('/pusat/cek-pembayaran/' . $pb->id_bayar) }}" method="POST" style="margin:0;">
-                                        @csrf
-                                        <button type="submit" class="btn btn-outline btn-sm">Tandai Dicek</button>
-                                    </form>
-                                </div>
+                                </form>
                             @endif
                         </td>
                     </tr>
@@ -136,6 +128,7 @@
                     <div>
                         <label style="display:block; font-size:11.5px; font-weight:600; color:#27272A; margin-bottom:5px;">Cabang</label>
                         <select name="id_cabang" class="select" style="width:100%;" required>
+                            <option value="" disabled selected>Pilih cabang</option>
                             @foreach($cabang as $c)
                                 <option value="{{ $c->id_cabang }}">{{ $c->nama_cabang }}</option>
                             @endforeach
@@ -144,6 +137,7 @@
                     <div>
                         <label style="display:block; font-size:11.5px; font-weight:600; color:#27272A; margin-bottom:5px;">Produk</label>
                         <select name="id_produk" class="select" style="width:100%;" required>
+                            <option value="" disabled selected>Pilih produk</option>
                             @foreach($produk as $p)
                                 <option value="{{ $p->id_produk }}">{{ $p->nama_produk }}</option>
                             @endforeach
@@ -151,7 +145,7 @@
                     </div>
                     <div>
                         <label style="display:block; font-size:11.5px; font-weight:600; color:#27272A; margin-bottom:5px;">Jumlah</label>
-                        <input type="number" name="jumlah" class="input" style="width:100%;" min="1" value="5" required>
+                        <input type="number" name="jumlah" class="input" style="width:100%;" min="1" placeholder="Jumlah" required>
                     </div>
                 </div>
 
@@ -169,54 +163,5 @@
             </div>
         </div>
     </div>
-
-    <script>
-    async function verifikasiCekPusat(idBayar, btnEl) {
-        const alertBox = document.getElementById('alertVerifikasiBox');
-        btnEl.disabled = true;
-        btnEl.textContent = 'Memverifikasi...';
-
-        try {
-            const response = await fetch(`{{ url('/api/v1/m7/pembayaran') }}/${idBayar}/cek-pusat`, {
-                method: 'PATCH',
-                headers: {
-                    'Accept': 'application/json',
-                    'Content-Type': 'application/json',
-                    'X-Service-Token': @json(config('services.simpul_m7.token'))
-                }
-            });
-
-            const data = await response.json();
-
-            if (!response.ok) {
-                throw new Error(data.message || 'Gagal memverifikasi pembayaran.');
-            }
-
-            const row = document.getElementById(`row-bayar-${idBayar}`);
-            if (row) {
-                row.querySelector('.col-status-cek').innerHTML = '<span class="badge badge-green">Sudah dicek</span>';
-                const tgl = data.tgl_cek_pusat ? new Date(data.tgl_cek_pusat).toLocaleString('id-ID', {
-                    day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'
-                }) : 'Baru saja';
-                row.querySelector('.col-tgl-cek').textContent = tgl;
-                row.querySelector('.col-aksi-cek').innerHTML = '<span style="color:#15976A; font-weight:600; font-size:12px;">&#10003; Terverifikasi</span>';
-            }
-
-            alertBox.style.display = 'block';
-            alertBox.style.background = '#ECFDF5';
-            alertBox.style.border = '1px solid #A7F3D0';
-            alertBox.style.color = '#047857';
-            alertBox.textContent = `Pembayaran #${idBayar} berhasil diverifikasi oleh Kantor Pusat.`;
-        } catch (err) {
-            btnEl.disabled = false;
-            btnEl.textContent = 'Verifikasi Pusat';
-            alertBox.style.display = 'block';
-            alertBox.style.background = '#FEF2F2';
-            alertBox.style.border = '1px solid #FECACA';
-            alertBox.style.color = '#B91C1C';
-            alertBox.textContent = err.message;
-        }
-    }
-    </script>
 </section>
 @endsection
