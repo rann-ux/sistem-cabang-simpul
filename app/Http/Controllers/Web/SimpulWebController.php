@@ -359,9 +359,7 @@ class SimpulWebController extends Controller
         $stokMap = Stok::where('id_cabang', $idCabang)->pluck('jumlah', 'id_produk');
         $promo = Promo::orderByDesc('id_promo')->get();
         $pelangganQuery = Pelanggan::orderByDesc('id_pelanggan');
-        if ($data['roleKey'] !== 'admin_pusat') {
-            $pelangganQuery->whereRaw('LOWER(alamat) LIKE ?', ['%jambi%']);
-        }
+        $pelanggan = Pelanggan::orderByDesc('id_pelanggan')->get();
         $pelanggan = $pelangganQuery->get();
 
         return view('pages.produk-promo-pelanggan', array_merge($data, [
@@ -617,9 +615,7 @@ class SimpulWebController extends Controller
         }
 
         $pelangganQuery = Pelanggan::orderBy('nama');
-        if ($data['roleKey'] !== 'admin_pusat') {
-            $pelangganQuery->whereRaw('LOWER(alamat) LIKE ?', ['%jambi%']);
-        }
+        $pelanggan = Pelanggan::orderByDesc('id_pelanggan')->get();
 
         $pelanggan = $pelangganQuery->get();
         $stok = Stok::with('produk')->where('id_cabang', $idCabang)->get();
